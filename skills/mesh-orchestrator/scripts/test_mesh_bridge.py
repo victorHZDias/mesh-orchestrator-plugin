@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Testes unitarios do mesh_bridge.py (sem rede e sem criar tarefas reais)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import mesh_bridge  # noqa: E402
+
+
+class FakeMeshClient:
+    """Mock de MeshClient para testar DAG, rodizio, dry-run e fallback 503."""
+
+    def __init__(
+        self,
+        alive_backends: list[str] | None = None,
+        fail_503_backends: set[str] | None = None,
+    ) -> None:
+        self.mode = "https"
+        self.target = "https://taskapi.example.com"
+        self._alive = alive_backends or ["opencode", "zcode", "qoder", "gemini", "agyclaude"]
+        self._fail_503 = fail_503_backends or set()
+        self.created_calls: list[dict] = []
+        self._seq = 0
+
+    def list_alive_backends(self, agents=None):
+        return list(self._alive)
+
+    def create_task(self, spec: dict) -> dict:
+        backend = spec.get("backend", "")
+        if backend in self._fail_503:
+            raise mesh_bridge.BridgeError(
+                f"backend {backend} fora neste no", status_code=503
+            )
+        self._seq += 1
+        self.created_calls.append(dict(spec))
+        return {
+            "id": f"task-{self._seq}",
+            "backend": backend or "auto",
+            "backend_fixo": bool(backend and spec.get("assignee") != "shell"),
+        }
+
+
+class TransportDetectionTests(unittest.TestCase):
+    def test_prefers_https_when_token_present(self) -> None:
+        mode, target = mesh_bridge.detect_transport(
+            prefer="auto",
+            env={"MESH_TASKAPI_TOKEN": "secret-tok", "PATH": ""},
+        )
+        self.assertEqual(mode, "https")
+        self.assertEqual(target, mesh_bridge.DEFAULT_TASKAPI_URL)
+
+    def test_uses_custom_taskapi_url_with_token(self) -> None:
+        mode, target = mesh_bridge.detect_transport(
+            prefer="auto",
+            env={
+                "MESH_TASKAPI_TOKEN": "tok",
+                "MESH_TASKAPI_URL": "https://custom.mesh.test/",
+                "PATH": "",
+            },
+        )
+        self.assertEqual(mode, "https")
+        self.assertEqual(target, "https://custom.mesh.test")
+
+    def test_uses_meshctl_when_no_token_and_binary_exists(self) -> None:
+        with mock.patch.object(mesh_bridge, "find_meshctl", return_value="/usr/bin/meshctl"):
+            mode, target = mesh_bridge.detect_transport(prefer="auto", env={})
+        self.assertEqual(mode, "meshctl")
+        self.assertEqual(target, "/usr/bin/meshctl")
+
+    def test_raises_when_neither_token_nor_meshctl(self) -> None:
+        with mock.patch.object(mesh_bridge, "find_meshctl", return_value=None):
+            with self.assertRaises(mesh_bridge.BridgeError):
+                mesh_bridge.detect_transport(prefer="auto", env={})
+
+
+class DagSortingTests(unittest.TestCase):
+    def test_topological_order_respects_dependencies(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [
+                {"step_id": "verify", "assignee": "shell", "title": "v", "depends_on": ["$api", "$ui"]},
+                {"step_id": "api", "assignee": "ivaldi", "title": "a", "depends_on": ["$db"]},
+                {"step_id": "ui", "assignee": "bifrost", "title": "u"},
+                {"step_id": "db", "assignee": "urd", "title": "d"},
+            ]
+        )
+        ordered = mesh_bridge.topological_sort_tasks(tasks)
+        ids = [t["step_id"] for t in ordered]
+        self.assertLess(ids.index("db"), ids.index("api"))
+        self.assertLess(ids.index("api"), ids.index("verify"))
+        self.assertLess(ids.index("ui"), ids.index("verify"))
+
+    def test_detects_cycle(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [
+                {"step_id": "a", "assignee": "ivaldi", "title": "a", "depends_on": ["$b"]},
+                {"step_id": "b", "assignee": "tyr", "title": "b", "depends_on": ["$a"]},
+            ]
+        )
+        with self.assertRaises(mesh_bridge.BridgeError) as ctx:
+            mesh_bridge.topological_sort_tasks(tasks)
+        self.assertIn("Ciclo", str(ctx.exception))
+
+    def test_detects_missing_ref(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [{"step_id": "a", "assignee": "ivaldi", "title": "a", "depends_on": ["$ghost"]}]
+        )
+        with self.assertRaises(mesh_bridge.BridgeError):
+            mesh_bridge.topological_sort_tasks(tasks)
+
+
+class ProviderRotationAndDispatchTests(unittest.TestCase):
+    def test_rotates_providers_across_tiers_and_staggers_burst(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [
+                {"step_id": "1", "assignee": "tyr", "tier": "cheap", "title": "t1"},
+                {"step_id": "2", "assignee": "bragi", "tier": "cheap", "title": "t2"},
+                {"step_id": "3", "assignee": "sindri", "tier": "cheap", "title": "t3"},
+                {"step_id": "4", "assignee": "ivaldi", "tier": "balanced", "title": "t4"},
+                {"step_id": "5", "assignee": "urd", "tier": "deep", "title": "t5"},
+                {"step_id": "6", "assignee": "ivaldi", "tier": "cheap", "title": "t6"},
+                {"step_id": "7", "assignee": "ivaldi", "tier": "cheap", "title": "t7"},
+                {"step_id": "8", "assignee": "shell", "tier": "zero", "title": "t8", "depends_on": ["$1", "$4"]},
+            ]
+        )
+        client = FakeMeshClient()
+        res = mesh_bridge.dispatch_batch(client, tasks, dry_run=True, stagger=True)
+        self.assertTrue(res["dry_run"])
+        self.assertEqual(len(client.created_calls), 0)
+
+        by_step = {t["step_id"]: t for t in res["planned"]}
+        # Cheap rotates opencode -> zcode -> qoder
+        self.assertEqual(by_step["1"]["backend"], "opencode")
+        self.assertEqual(by_step["2"]["backend"], "zcode")
+        self.assertEqual(by_step["3"]["backend"], "qoder")
+        # Balanced picks least used in balanced pool -> gemini
+        self.assertEqual(by_step["4"]["backend"], "gemini")
+        # Deep picks least used in deep pool -> agyclaude
+        self.assertEqual(by_step["5"]["backend"], "agyclaude")
+        # Shell forces zero-token auto/no-backend
+        self.assertEqual(by_step["8"]["assignee"], "shell")
+        self.assertEqual(by_step["8"]["backend"], "auto")
+
+        # 3rd root wave on opencode triggers automatic stagger >= 60s
+        opencode_staggered = [
+            t["after"] for t in res["planned"] if t["backend"] == "opencode" and t["after"]
+        ]
+        self.assertTrue(any(a == "60s" for a in opencode_staggered))
+
+    def test_security_sensitive_never_uses_opencode(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [
+                {
+                    "step_id": "1",
+                    "assignee": "vidar",
+                    "tier": "cheap",
+                    "title": "Auditar secrets e IAM em producao",
+                }
+            ]
+        )
+        planned = mesh_bridge.assign_providers_and_stagger(
+            tasks, alive_backends=["opencode", "zcode", "agyclaude", "gemini"]
+        )
+        self.assertNotEqual(planned[0]["backend"], "opencode")
+        self.assertEqual(planned[0]["backend"], "agyclaude")
+
+    def test_fallback_on_503_and_resolves_real_ids(self) -> None:
+        _, tasks = mesh_bridge.normalize_batch_tasks(
+            [
+                {"step_id": "api", "assignee": "ivaldi", "tier": "cheap", "title": "API"},
+                {
+                    "step_id": "check",
+                    "assignee": "shell",
+                    "tier": "zero",
+                    "title": "Test",
+                    "depends_on": ["$api"],
+                },
+            ]
+        )
+        client = FakeMeshClient(fail_503_backends={"opencode"})
+        res = mesh_bridge.dispatch_batch(client, tasks, dry_run=False)
+        self.assertFalse(res["dry_run"])
+        self.assertEqual(res["created"][0]["backend"], "zcode")
+        self.assertEqual(res["created"][0]["id"], "task-1")
+        self.assertEqual(res["created"][1]["depends_on"], ["task-1"])
+
+    def test_meshctl_injects_mesh_motor_pedido_and_origin_chat(self) -> None:
+        captured: dict = {}
+
+        def fake_run(cmd, capture_output, text, env, timeout):
+            captured["cmd"] = cmd
+            captured["env"] = env
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout="tarefa criada: abc123\nresponsavel: ivaldi\nresposta vai para: painel:antigravity\n",
+                stderr="",
+            )
+
+        client = mesh_bridge.MeshClient(
+            mode="meshctl",
+            target="/usr/local/bin/meshctl",
+            runner=fake_run,
+        )
+        res = client.create_task(
+            {
+                "assignee": "ivaldi",
+                "title": "Teste",
+                "body": "Corpo",
+                "verify": "npm test",
+                "backend": "zcode",
+            }
+        )
+        self.assertEqual(res["id"], "abc123")
+        self.assertEqual(captured["env"]["MESH_MOTOR_PEDIDO"], "zcode")
+        self.assertEqual(captured["env"]["MESH_ORIGIN_CHAT"], "painel:antigravity")
+        self.assertIn("--backend", captured["cmd"])
+        self.assertIn("zcode", captured["cmd"])
+
+
+if __name__ == "__main__":
+    unittest.main()

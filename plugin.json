@@ -1,0 +1,11 @@
+{
+  "name": "mesh-orchestrator",
+  "displayName": "Mesh Master Orchestrator",
+  "version": "1.0.0",
+  "description": "Orquestrador Master da malha Mesh do Victor: planeja, decompõe em paralelo entre Antigravity, workers locais e VPS, faz rodízio entre provedores (shell, opencode, zcode, qoder, gemini, agyclaude) para economizar cota e integra a malha ao modo /swarm.",
+  "suggestedPrompts": [
+    "Mostre o status atual dos workers vivos na malha (local e VPS), provedores disponíveis e tarefas em andamento",
+    "Analise este pedido, quebre no máximo de frentes paralelas possíveis e distribua entre Antigravity e os provedores da malha economizando cota",
+    "Use /swarm híbrido para executar este projeto combinando workers do Antigravity com os workers da malha Mesh"
+  ]
+}
