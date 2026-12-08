@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sincroniza projetos canonicos do catalogo para ~/.gemini/config/projects/ sem alterar os existentes."""
+"""Sincroniza a lista curada de projetos do dia a dia em ~/.gemini/config/projects/."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import urllib.parse
@@ -10,99 +11,94 @@ import uuid
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CATALOG_PATH = REPO_ROOT / "skills" / "mesh-orchestrator" / "references" / "projects-catalog.json"
+WORKSPACE_PROJECTS_PATH = (
+    REPO_ROOT / "skills" / "mesh-orchestrator" / "references" / "workspace-projects.json"
+)
 PROJECTS_DIR = Path.home() / ".gemini" / "config" / "projects"
-
-GROUP_PREFIX = {
-    "Pessoal": "[Pessoal]",
-    "IG Educação": "[IG]",
-    "Podium Educação": "[Podium]",
-}
+MANAGED_PREFIXES = ("[IG]", "[Pessoal]", "[Podium]", "[Malha]", "[Fork]")
+PROTECTED_FILES = {"default-cli-project.json"}
 
 
 def folder_uri_for(abs_path: Path) -> str:
+    """Retorna file:// URI percent-encoded para um caminho absoluto."""
     return "file://" + urllib.parse.quote(str(abs_path), safe="/")
 
 
-def load_existing_uris(projects_dir: Path) -> tuple[set[str], set[str]]:
-    uris: set[str] = set()
-    names: set[str] = set()
-    if not projects_dir.is_dir():
-        return uris, names
-    for fp in projects_dir.glob("*.json"):
-        try:
-            data = json.loads(fp.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        name = str(data.get("name") or "").strip()
-        if name:
-            names.add(name)
-        resources = (data.get("projectResources") or {}).get("resources") or []
-        for res in resources:
-            uri = ((res or {}).get("gitFolder") or {}).get("folderUri")
-            if uri:
-                uris.add(str(uri).rstrip("/"))
-                try:
-                    parsed = urllib.parse.urlparse(str(uri))
-                    if parsed.scheme == "file":
-                        uris.add(str(Path(urllib.parse.unquote(parsed.path)).resolve()))
-                except Exception:
-                    pass
-    return uris, names
+def is_managed_entry(file_path: Path, data: dict) -> bool:
+    """Identifica entradas gerenciadas por este script sem tocar em sidecars/sistema."""
+    if file_path.name in PROTECTED_FILES or data.get("sidecar"):
+        return False
+    name = str(data.get("name") or "").strip()
+    if name == "swarm/swarm_board" or name == "CLI Project":
+        return False
+    return name.startswith(MANAGED_PREFIXES)
 
 
-def main() -> int:
-    if not CATALOG_PATH.is_file():
-        print(f"Catalogo nao encontrado: {CATALOG_PATH}", file=sys.stderr)
+def build_git_folder(abs_path: Path, default_branch: str | None) -> dict:
+    """Monta bloco gitFolder omitindo defaultBranch quando nao ha repositorio git."""
+    entry: dict[str, object] = {
+        "folderUri": folder_uri_for(abs_path),
+        "allowWrite": True,
+    }
+    if default_branch and (abs_path / ".git").exists():
+        entry["defaultBranch"] = default_branch
+    return {"gitFolder": entry}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Sincroniza workspace-projects.json no Antigravity.")
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="Remove entradas gerenciadas ([IG]/[Pessoal]/[Podium]/[Malha]/[Fork]) fora da lista curada.",
+    )
+    args = parser.parse_args(argv)
+
+    if not WORKSPACE_PROJECTS_PATH.is_file():
+        print(f"Lista curada nao encontrada: {WORKSPACE_PROJECTS_PATH}", file=sys.stderr)
         return 1
 
-    catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    config = json.loads(WORKSPACE_PROJECTS_PATH.read_text(encoding="utf-8"))
     PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
-    existing_uris, existing_names = load_existing_uris(PROJECTS_DIR)
 
-    created = 0
-    skipped_existing = 0
-    skipped_missing_dir = 0
+    written = 0
+    pruned = 0
+    skipped_missing: list[str] = []
+    expected_ids: set[str] = set()
+    expected_names: set[str] = set()
 
-    for item in catalog.get("projects", []):
-        raw_path = str(item.get("caminho_local") or "").strip()
-        if not raw_path:
-            skipped_missing_dir += 1
-            continue
-        abs_path = Path(raw_path).expanduser().resolve()
-        if not abs_path.is_dir():
-            skipped_missing_dir += 1
+    for item in config.get("projects", []):
+        name = str(item.get("name") or "").strip()
+        raw_paths = [str(p).strip() for p in (item.get("paths") or []) if str(p).strip()]
+        if not name or not raw_paths:
             continue
 
-        uri = folder_uri_for(abs_path)
-        if uri.rstrip("/") in existing_uris or str(abs_path) in existing_uris:
-            skipped_existing += 1
+        resolved_paths: list[Path] = []
+        missing_for_item: list[str] = []
+        for raw_p in raw_paths:
+            candidate = Path(raw_p).expanduser()
+            if candidate.is_dir():
+                resolved_paths.append(candidate.resolve())
+            else:
+                missing_for_item.append(raw_p)
+
+        if missing_for_item and not resolved_paths:
+            skipped_missing.extend(missing_for_item)
             continue
+        if missing_for_item:
+            skipped_missing.extend(missing_for_item)
 
-        grupo = str(item.get("grupo") or "Pessoal")
-        prefix = GROUP_PREFIX.get(grupo, f"[{grupo}]")
-        display_name = f"{prefix} {item.get('nome') or item.get('id')}"
-        if display_name in existing_names:
-            display_name = f"{display_name} ({item.get('id')})"
-
-        proj_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"antigravity-project:{abs_path}"))
+        primary_path = resolved_paths[0]
+        proj_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"antigravity-project:{primary_path}"))
         out_path = PROJECTS_DIR / f"{proj_uuid}.json"
-        if out_path.exists():
-            skipped_existing += 1
-            continue
+        default_branch = item.get("defaultBranch")
+        branch_str = str(default_branch).strip() if default_branch else None
 
         payload = {
             "id": proj_uuid,
-            "name": display_name,
+            "name": name,
             "projectResources": {
-                "resources": [
-                    {
-                        "gitFolder": {
-                            "folderUri": uri,
-                            "defaultBranch": str(item.get("tronco") or "main"),
-                        }
-                    }
-                ]
+                "resources": [build_git_folder(p, branch_str) for p in resolved_paths]
             },
             "permissionGrants": {
                 "v2Migrated": True,
@@ -111,17 +107,30 @@ def main() -> int:
             "isWorkspaceOnly": False,
         }
         out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        existing_uris.add(uri.rstrip("/"))
-        existing_uris.add(str(abs_path))
-        existing_names.add(display_name)
-        created += 1
+        expected_ids.add(proj_uuid)
+        expected_names.add(name)
+        written += 1
+
+    if args.prune:
+        for fp in sorted(PROJECTS_DIR.glob("*.json")):
+            try:
+                data = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not is_managed_entry(fp, data):
+                continue
+            entry_id = str(data.get("id") or fp.stem)
+            entry_name = str(data.get("name") or "").strip()
+            if entry_id not in expected_ids or entry_name not in expected_names:
+                fp.unlink()
+                pruned += 1
 
     print(
         json.dumps(
             {
-                "created": created,
-                "skipped_existing": skipped_existing,
-                "skipped_missing_dir": skipped_missing_dir,
+                "written": written,
+                "pruned": pruned,
+                "skipped_missing": skipped_missing,
                 "total_files": len(list(PROJECTS_DIR.glob("*.json"))),
             },
             ensure_ascii=False,
