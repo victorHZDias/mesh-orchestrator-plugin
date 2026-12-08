@@ -1,25 +1,31 @@
 # Mesh Master Orchestrator (Plugin Antigravity)
 
-Plugin global do Antigravity para transformar qualquer sessão (**PC local** ou **nuvem/remota**) no **Orquestrador Master da Malha Mesh** do Victor — com quebra paralela máxima (DAG), execução híbrida em 4 planos, rodízio inteligente entre provedores para economizar cotas e integração ao modo `/swarm`.
+Plugin global do Antigravity para transformar qualquer sessão (**PC local** ou **nuvem/remota**) no **Orquestrador Master da Malha Mesh** do Victor — com quebra paralela máxima (DAG), execução híbrida em 4 planos, rodízio inteligente entre provedores para economizar cotas, integração ao `/swarm`, consolidação em **PR único para `main`**, QA no browser com prints e **painel web local de telemetria**.
 
-## Arquitetura em 4 Planos
+## Ciclo Fim-a-Fim
 
-1. **Plano A — Sessão Antigravity**: triagem, planejamento, decomposição, coordenação, 1 frente rápida/local ou validação visual (`browser` subagent).
-2. **Plano B — Nó `local` (PC)**: tarefas que exigem recursos locais (`~/.aws`, Terraform, SSH prod, Docker local) ou capacidade extra.
-3. **Plano C — Nó `vps` (24/7)**: fan-out paralelo para backend, frontend, testes, refactors, docs, auditoria e PRs.
-4. **Plano D — `shell` (0 tokens)**: verificações determinísticas (`typecheck`, `lint`, `test`, `build`, HTTP checks).
+1. **Diagnóstico & Quebra DAG**: verifica workers vivos (`local` + `vps`), catálogo e memória semântica; fatia o pedido em frentes ortogonais.
+2. **Despacho com Rodízio de Provedores**: `shell` (0 tokens) → `opencode` ↔ `zcode` ↔ `qoder` → `gemini` → `agyclaude`, com espaçamento `--after` e fallback em HTTP `503`.
+3. **Acompanhamento Ativo**: `mesh_bridge.py watch` monitora todas as frentes até conclusão e identifica falhas (`summary.failed_ids`) para re-roteamento/escalada.
+4. **Consolidação em PR Único para `main`**: integra todas as entregas num único ramo atualizado a partir de `origin/main` (`HEAD..origin/main == 0`), roda `typecheck`/`lint`/`test`/`build` e abre **1 PR para `main`** (sem merge automático).
+5. **QA no Browser + Prints**: testa as telas alteradas via subagente `browser`, captura screenshots e entrega os prints junto com o link do PR.
 
-## Rodízio de Provedores (Economia de Cota)
+## Painel de Monitoramento (`mesh-panel`)
 
-O `mesh_bridge.py` distribui tarefas por tier entre os provedores vivos para evitar saturar uma única cota:
+Inicie o painel em `http://127.0.0.1:8787`:
 
-- `zero`: `shell` (0 tokens)
-- `cheap`: `opencode` ↔ `zcode` ↔ `qoder`
-- `balanced`: `opencode` ↔ `zcode` ↔ `qoder` ↔ `gemini`
-- `deep`: `agyclaude` ↔ `gemini` ↔ `qoder` (segurança, migrations, arquitetura, revisão adversarial)
-- `auto`: roteamento automático pelo Mission Control / Task API
+```bash
+mesh-panel
+# ou com porta customizada:
+mesh-panel --host 127.0.0.1 --port 8787
+```
 
-Rajadas independentes no mesmo provedor recebem espaçamento automático (`--after 60s`, `120s`, ...) para evitar erros 429.
+O painel mostra:
+- **Workers vivos** (`local` e `vps`), heartbeats, latência e tarefas por worker (clique para filtrar).
+- **KPIs e Cota por Provedor** (`opencode`, `qoder`, `zcode`, `gemini`, `agyclaude`, `shell`).
+- **Todas as Tasks** com filtros rápidos (`Em andamento`, `Finalizadas`, `Erros / Falhas`, `Canceladas`), busca e controles (`Pausar`, `Retomar`, `Cancelar`).
+- **Logs Globais ao Vivo** (`/stream/recent`) e **Logs Detalhados por Task** (`/tasks/{id}/stream`) no drawer lateral.
+- Funciona no **PC local** (túnel SSH persistente automático usando `~/.config/opencode/mesh-heimdall.env`) e na **nuvem** (HTTPS direto quando `MESH_TASKAPI_TOKEN` está definido).
 
 ## Instalação Local (PC)
 
@@ -47,21 +53,9 @@ No PC, os MCPs `mesh` e `mesh-memory` ficam configurados em `~/.gemini/config/mc
    export MESH_ORIGIN_CHAT="painel:antigravity-cloud"
    ```
 
-## Comandos Principais do `mesh_bridge.py`
-
-```bash
-BRIDGE="${ANTIGRAVITY_PLUGINS_DIR:-$HOME/.gemini/config/plugins}/mesh-orchestrator/skills/mesh-orchestrator/scripts/mesh_bridge.py"
-
-python3 "$BRIDGE" status --format table
-python3 "$BRIDGE" projects --search crm-salao
-python3 "$BRIDGE" dispatch --file /tmp/lote.json --dry-run
-python3 "$BRIDGE" dispatch --file /tmp/lote.json
-python3 "$BRIDGE" watch <id1> <id2>
-python3 "$BRIDGE" memory-search "crm-salao rls" --limite 5
-```
-
 ## Testes
 
 ```bash
 python3 -m unittest discover -s skills/mesh-orchestrator/scripts -p "test_*.py" -v
+python3 -m unittest discover -s dashboard -p "test_*.py" -v
 ```

@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MESH OBSERVATORY — Telemetria da Malha</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #080b10;
+      --bg-surface: #0e131b;
+      --bg-card: #131924;
+      --bg-elevated: #192130;
+      --border-hair: rgba(148, 163, 184, 0.12);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text-primary: #eef2f8;
+      --text-secondary: #98a4b8;
+      --text-muted: #647287;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --crimson: #f43f5e;
+      --crimson-bg: rgba(244, 63, 94, 0.14);
+      --cyan: #06b6d4;
+      --cyan-bg: rgba(6, 182, 212, 0.13);
+      --slate: #94a3b8;
+      --slate-bg: rgba(148, 163, 184, 0.12);
+      --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius: 8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-canvas);
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(8, 11, 16, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-hair);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 10px;
+      height: 28px;
+      background: linear-gradient(180deg, var(--cyan), var(--emerald));
+      border-radius: 2px;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      border: 1px solid var(--border-hair);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+    }
+
+    .badge.ok { color: var(--emerald); background: var(--emerald-bg); border-color: rgba(16, 185, 129, 0.3); }
+    .badge.warn { color: var(--amber); background: var(--amber-bg); border-color: rgba(245, 158, 11, 0.3); }
+    .badge.err { color: var(--crimson); background: var(--crimson-bg); border-color: rgba(244, 63, 94, 0.3); }
+    .badge.info { color: var(--cyan); background: var(--cyan-bg); border-color: rgba(6, 182, 212, 0.3); }
+
+    .led {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .led.pulse {
+      animation: pulse-ring 2s infinite;
+    }
+
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    input[type="search"], select, button {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text-primary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 6px 10px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    input[type="search"]:focus, select:focus {
+      border-color: var(--cyan);
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover { background: var(--bg-elevated); }
+    button.primary { background: var(--cyan-bg); border-color: rgba(6, 182, 212, 0.45); color: var(--cyan); }
+    button.primary:hover { background: rgba(6, 182, 212, 0.22); }
+    button.danger { background: var(--crimson-bg); border-color: rgba(244, 63, 94, 0.45); color: var(--crimson); }
+    button.danger:hover { background: rgba(244, 63, 94, 0.22); }
+
+    .container {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hair);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card.clickable { cursor: pointer; }
+    .kpi-card.clickable:hover { border-color: var(--border-strong); background: var(--bg-card); }
+
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    /* Provider distribution bars */
+    .provider-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .prov-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 28px;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    .prov-track {
+      height: 6px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .prov-fill {
+      height: 100%;
+      background: var(--cyan);
+      border-radius: 3px;
+    }
+
+    /* Workers Section */
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hair);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nodes-split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) { .nodes-split { grid-template-columns: 1fr; } }
+
+    .node-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .node-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .workers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 8px;
+    }
+
+    .worker-chip {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.12s;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .worker-chip:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .worker-chip.active { border-color: var(--cyan); background: rgba(6, 182, 212, 0.08); }
+
+    .worker-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    .worker-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .worker-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Main Tabs */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-hair);
+      padding-bottom: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--border-hair);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .pill.active {
+      background: var(--cyan-bg);
+      border-color: rgba(6, 182, 212, 0.45);
+      color: var(--cyan);
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border-hair);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-hair);
+      vertical-align: top;
+    }
+
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    tr.task-row { cursor: pointer; }
+
+    .task-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 3px;
+    }
+
+    .task-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 540px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .st-done { color: var(--emerald); background: var(--emerald-bg); }
+    .st-running { color: var(--amber); background: var(--amber-bg); }
+    .st-todo { color: var(--cyan); background: var(--cyan-bg); }
+    .st-error { color: var(--crimson); background: var(--crimson-bg); }
+    .st-cancel { color: var(--slate); background: var(--slate-bg); }
+
+    /* Global Logs Console */
+    .log-console {
+      background: #06080c;
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      max-height: 560px;
+      overflow-y: auto;
+    }
+
+    .log-line {
+      display: grid;
+      grid-template-columns: 78px 115px 96px 108px 100px 1fr;
+      gap: 10px;
+      padding: 7px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      align-items: start;
+    }
+
+    .log-line:hover { background: rgba(255, 255, 255, 0.03); }
+    @media (max-width: 980px) {
+      .log-line { grid-template-columns: 1fr; gap: 3px; }
+    }
+
+    .log-task-link {
+      color: var(--cyan);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .log-err-text { color: var(--crimson); }
+
+    /* Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 50;
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .drawer-backdrop.open { display: flex; }
+
+    .drawer {
+      width: min(860px, 96vw);
+      height: 100%;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .drawer-header {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border-hair);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--bg-card);
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    pre.code-block {
+      background: #06080c;
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-primary);
+      max-height: 440px;
+      overflow-y: auto;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+
+    .meta-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .meta-box .k { font-size: 10px; text-transform: uppercase; color: var(--text-muted); }
+    .meta-box .v { font-family: var(--font-mono); margin-top: 2px; word-break: break-all; }
+
+    .empty-state {
+      padding: 36px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <div class="brand-title">Mesh Observatory</div>
+        <div class="brand-sub" id="subtitleText">Carregando telemetria da malha...</div>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <span id="connBadge" class="badge info"><span class="led pulse"></span> Conectando...</span>
+      <span id="lastUpdateBadge" class="badge">--:--:--</span>
+      <input type="search" id="globalSearch" placeholder="Buscar task, ID, worker, erro..." style="width: 240px;" />
+      <select id="refreshIntervalSelect" title="Auto-refresh">
+        <option value="5000">Auto: 5s</option>
+        <option value="15000" selected>Auto: 15s</option>
+        <option value="0">Auto: Pausado</option>
+      </select>
+      <button class="primary" id="refreshBtn">Atualizar agora</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Workers Vivos</div>
+        <div class="kpi-value" id="kpiWorkers">-</div>
+        <div class="kpi-sub" id="kpiWorkersSub">local: - | vps: -</div>
+      </div>
+      <div class="kpi-card clickable" data-quick-filter="running">
+        <div class="kpi-label">Em Execução / Fila</div>
+        <div class="kpi-value" id="kpiRunning" style="color: var(--amber);">-</div>
+        <div class="kpi-sub" id="kpiRunningSub">em fila: -</div>
+      </div>
+      <div class="kpi-card clickable" data-quick-filter="done">
+        <div class="kpi-label">Finalizadas</div>
+        <div class="kpi-value" id="kpiDone" style="color: var(--emerald);">-</div>
+        <div class="kpi-sub" id="kpiSuccessRate">taxa de sucesso: -%</div>
+      </div>
+      <div class="kpi-card clickable" data-quick-filter="error">
+        <div class="kpi-label">Erros / Bloqueadas</div>
+        <div class="kpi-value" id="kpiErrors" style="color: var(--crimson);">-</div>
+        <div class="kpi-sub" id="kpiCost">custo amostra: $-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Distribuição por Provedor</div>
+        <div class="provider-bars" id="providerBars">
+          <div class="kpi-sub">Carregando...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workers -->
+    <section class="section-card">
+      <div class="section-header">
+        <div class="section-title">
+          Workers Conectados
+          <span id="workerFilterChip" class="badge info hidden"></span>
+          <button id="clearWorkerFilterBtn" class="hidden" style="padding: 3px 8px; font-size: 11px;">Limpar filtro de worker</button>
+        </div>
+        <div id="aliveBackendsRow" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+      </div>
+      <div class="nodes-split" id="workersNodesContainer">
+        <div class="empty-state">Carregando workers...</div>
+      </div>
+    </section>
+
+    <!-- Main Panel -->
+    <section class="section-card">
+      <div class="tabs-bar">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tasks">Execuções &amp; Tasks</button>
+          <button class="tab-btn" data-tab="logs">Logs Globais ao Vivo</button>
+        </div>
+
+        <div class="filters-row" id="taskFiltersRow">
+          <span class="pill active" data-status-filter="all">Todas</span>
+          <span class="pill" data-status-filter="running">Em andamento</span>
+          <span class="pill" data-status-filter="done">Finalizadas</span>
+          <span class="pill" data-status-filter="error">Erros / Falhas</span>
+          <span class="pill" data-status-filter="cancelled">Canceladas</span>
+          <select id="nodeFilter"><option value="">Nó: Todos</option></select>
+          <select id="providerFilter"><option value="">Provedor: Todos</option></select>
+          <select id="projectFilter"><option value="">Projeto: Todos</option></select>
+        </div>
+
+        <div class="filters-row hidden" id="logFiltersRow">
+          <span class="pill active" data-log-filter="all">Todos eventos</span>
+          <span class="pill" data-log-filter="errors">Somente erros</span>
+          <button id="reloadLogsBtn">Recarregar logs</button>
+        </div>
+      </div>
+
+      <!-- Tab: Tasks -->
+      <div id="tabTasks">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>ID</th>
+                <th>Task / Progresso</th>
+                <th>Especialista</th>
+                <th>Nó / Worker</th>
+                <th>Provedor / Modelo</th>
+                <th>Atualizado</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tasksTableBody">
+              <tr><td colspan="8" class="empty-state">Carregando tasks...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Global Logs -->
+      <div id="tabLogs" class="hidden">
+        <div class="log-console" id="globalLogsConsole">
+          <div class="empty-state">Carregando stream global de logs...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Task Inspection Drawer -->
+  <div class="drawer-backdrop" id="taskDrawerBackdrop">
+    <aside class="drawer">
+      <div class="drawer-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span id="drawerStatusPill" class="status-pill">-</span>
+            <span id="drawerTaskId" class="mono" style="font-size: 12px; color: var(--cyan);">-</span>
+          </div>
+          <h2 id="drawerTitle" style="font-size: 16px; margin-top: 6px;">-</h2>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="drawerPauseBtn" class="hidden">Pausar</button>
+          <button id="drawerResumeBtn" class="primary hidden">Retomar</button>
+          <button id="drawerCancelBtn" class="danger hidden">Cancelar</button>
+          <button id="drawerCloseBtn">Fechar</button>
+        </div>
+      </div>
+
+      <div class="drawer-body">
+        <div class="meta-grid" id="drawerMetaGrid"></div>
+
+        <div class="tabs-bar" style="padding-bottom: 8px;">
+          <div class="tabs">
+            <button class="tab-btn active" data-drawer-tab="logs">Logs da Task</button>
+            <button class="tab-btn" data-drawer-tab="result">Resultado &amp; Explicação</button>
+            <button class="tab-btn" data-drawer-tab="contract">Contrato &amp; Verify</button>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <input type="search" id="drawerLogSearch" placeholder="Filtrar logs..." style="width: 170px;" />
+            <button id="drawerCopyLogsBtn">Copiar logs</button>
+          </div>
+        </div>
+
+        <div id="drawerTabLogs">
+          <div class="log-console" id="drawerLogsConsole" style="max-height: 480px;"></div>
+        </div>
+
+        <div id="drawerTabResult" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div>
+            <div class="kpi-label" style="margin-bottom: 6px;">Resultado</div>
+            <pre class="code-block" id="drawerResultPre">-</pre>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom: 6px;">Explicação</div>
+            <pre class="code-block" id="drawerExplicacaoPre">-</pre>
+          </div>
+        </div>
+
+        <div id="drawerTabContract" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div>
+            <div class="kpi-label" style="margin-bottom: 6px;">Verify</div>
+            <pre class="code-block" id="drawerVerifyPre">-</pre>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom: 6px;">Body / Especificação</div>
+            <pre class="code-block" id="drawerBodyPre">-</pre>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const state = {
+      overview: null,
+      recentLogs: [],
+      activeTab: 'tasks',
+      statusFilter: 'all',
+      logFilter: 'all',
+      selectedWorker: '',
+      drawerTaskId: '',
+      drawerEvents: [],
+      drawerTab: 'logs',
+      refreshTimer: null,
+    };
+
+    const RUNNING_SET = new Set(['in_progress', 'running', 'claimed']);
+    const TODO_SET = new Set(['todo', 'queued', 'pending', 'waiting', 'waiting_approval']);
+    const ERROR_SET = new Set(['failed', 'error', 'blocked', 'rejected']);
+    const CANCEL_SET = new Set(['cancelled', 'canceled']);
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function statusClass(st) {
+      const s = (st || '').toLowerCase();
+      if (s === 'done') return 'st-done';
+      if (RUNNING_SET.has(s)) return 'st-running';
+      if (TODO_SET.has(s)) return 'st-todo';
+      if (ERROR_SET.has(s)) return 'st-error';
+      if (CANCEL_SET.has(s)) return 'st-cancel';
+      return 'st-todo';
+    }
+
+    function fmtRelTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      const diff = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+      if (diff < 60) return `${diff}s atrás`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m atrás`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h atrás`;
+      return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function fmtClock(iso) {
+      if (!iso) return '--:--:--';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso).slice(11, 19);
+      return d.toLocaleTimeString('pt-BR', { hour12: false });
+    }
+
+    async function apiJson(url, opts) {
+      const resp = await fetch(url, opts);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      return data;
+    }
+
+    async function refreshAll() {
+      try {
+        const [health, overview] = await Promise.all([
+          apiJson('/api/health'),
+          apiJson('/api/overview?limit=150'),
+        ]);
+        state.overview = overview;
+
+        const badge = document.getElementById('connBadge');
+        if (health.connected) {
+          badge.className = 'badge ok';
+          badge.innerHTML = `<span class="led pulse"></span> ${esc(health.transport)} · ${health.latency_ms}ms`;
+        } else {
+          badge.className = 'badge err';
+          badge.innerHTML = `<span class="led"></span> Desconectado`;
+        }
+
+        document.getElementById('subtitleText').textContent =
+          `Transporte: ${overview.transport} | Amostra: ${overview.kpis.total_tasks_sample} execuções`;
+        document.getElementById('lastUpdateBadge').textContent =
+          `Atualizado ${new Date().toLocaleTimeString('pt-BR', { hour12: false })}`;
+
+        renderKpis(overview);
+        renderWorkers(overview);
+        populateSelects(overview);
+        renderTasks();
+
+        if (state.activeTab === 'logs') {
+          await loadGlobalLogs();
+        }
+        if (state.drawerTaskId) {
+          await openDrawer(state.drawerTaskId, true);
+        }
+      } catch (err) {
+        const badge = document.getElementById('connBadge');
+        badge.className = 'badge err';
+        badge.innerHTML = `<span class="led"></span> Erro: ${esc(err.message).slice(0, 48)}`;
+      }
+    }
+
+    function renderKpis(ov) {
+      const k = ov.kpis;
+      document.getElementById('kpiWorkers').textContent = `${k.workers_alive}/${k.workers_total}`;
+      document.getElementById('kpiWorkersSub').textContent = `local: ${k.local_alive} | vps: ${k.vps_alive}`;
+      document.getElementById('kpiRunning').textContent = `${k.running_count}`;
+      document.getElementById('kpiRunningSub').textContent = `em fila (todo): ${k.todo_count}`;
+      document.getElementById('kpiDone').textContent = `${k.done_count}`;
+      document.getElementById('kpiSuccessRate').textContent = `taxa de sucesso: ${k.success_rate_pct}%`;
+      document.getElementById('kpiErrors').textContent = `${k.error_count}`;
+      document.getElementById('kpiCost').textContent = `custo amostra: $${Number(k.total_cost_usd || 0).toFixed(4)}`;
+
+      const barsEl = document.getElementById('providerBars');
+      const entries = Object.entries(ov.provider_distribution || {});
+      if (!entries.length) {
+        barsEl.innerHTML = '<div class="kpi-sub">Sem dados</div>';
+        return;
+      }
+      const maxVal = Math.max(...entries.map(([, v]) => v), 1);
+      barsEl.innerHTML = entries.slice(0, 5).map(([name, count]) => {
+        const pct = Math.round((count / maxVal) * 100);
+        return `
+          <div class="prov-row">
+            <span>${esc(name)}</span>
+            <div class="prov-track"><div class="prov-fill" style="width:${pct}%"></div></div>
+            <span style="text-align:right">${count}</span>
+          </div>`;
+      }).join('');
+    }
+
+    function renderWorkers(ov) {
+      const backendsEl = document.getElementById('aliveBackendsRow');
+      backendsEl.innerHTML = (ov.backends_alive || []).map(b =>
+        `<span class="badge ok">${esc(b)}</span>`
+      ).join('');
+
+      const chip = document.getElementById('workerFilterChip');
+      const clearBtn = document.getElementById('clearWorkerFilterBtn');
+      if (state.selectedWorker) {
+        chip.textContent = `Worker: ${state.selectedWorker}`;
+        chip.classList.remove('hidden');
+        clearBtn.classList.remove('hidden');
+      } else {
+        chip.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+      }
+
+      const byNode = {};
+      for (const w of ov.workers || []) {
+        if (!byNode[w.node]) byNode[w.node] = [];
+        byNode[w.node].push(w);
+      }
+
+      const container = document.getElementById('workersNodesContainer');
+      const nodeNames = Object.keys(byNode).sort();
+      if (!nodeNames.length) {
+        container.innerHTML = '<div class="empty-state">Nenhum worker encontrado.</div>';
+        return;
+      }
+
+      container.innerHTML = nodeNames.map(node => {
+        const list = byNode[node];
+        const aliveN = list.filter(w => w.alive).length;
+        return `
+          <div class="node-group">
+            <div class="node-header">
+              <span>Nó ${esc(node)}</span>
+              <span class="mono">${aliveN}/${list.length} vivos</span>
+            </div>
+            <div class="workers-grid">
+              ${list.map(w => {
+                const isActive = state.selectedWorker === w.instance;
+                const badgeCls = w.alive ? 'var(--emerald)' : 'var(--crimson)';
+                const hint = w.provider_hint ? `· ${esc(w.provider_hint)}` : '';
+                return `
+                  <div class="worker-chip ${isActive ? 'active' : ''}" data-worker="${esc(w.instance)}">
+                    <div class="worker-top">
+                      <span class="worker-name" title="${esc(w.instance)}">
+                        <span class="led ${w.alive ? 'pulse' : ''}" style="color:${badgeCls}; margin-right:5px;"></span>${esc(w.instance)}
+                      </span>
+                      <span style="color:${badgeCls}; font-size:11px;">${w.age_seconds}s</span>
+                    </div>
+                    <div class="worker-meta">
+                      <span>tasks: ${w.tasks_count}${w.errors_count ? ` (${w.errors_count} err)` : ''}</span>
+                      <span>${hint || (w.alive ? 'alive' : 'down')}</span>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('');
+
+      container.querySelectorAll('.worker-chip').forEach(el => {
+        el.addEventListener('click', () => {
+          const inst = el.getAttribute('data-worker');
+          state.selectedWorker = state.selectedWorker === inst ? '' : inst;
+          renderWorkers(state.overview);
+          renderTasks();
+          if (state.activeTab === 'logs') renderGlobalLogs();
+        });
+      });
+    }
+
+    function populateSelects(ov) {
+      const nodeSel = document.getElementById('nodeFilter');
+      const provSel = document.getElementById('providerFilter');
+      const projSel = document.getElementById('projectFilter');
+
+      const curNode = nodeSel.value;
+      const curProv = provSel.value;
+      const curProj = projSel.value;
+
+      const nodes = [...new Set((ov.tasks || []).map(t => t.node).filter(x => x && x !== '-'))].sort();
+      const provs = Object.keys(ov.provider_distribution || {});
+      const projs = ov.projects || [];
+
+      nodeSel.innerHTML = '<option value="">Nó: Todos</option>' + nodes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      provSel.innerHTML = '<option value="">Provedor: Todos</option>' + provs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+      projSel.innerHTML = '<option value="">Projeto: Todos</option>' + projs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+
+      nodeSel.value = curNode;
+      provSel.value = curProv;
+      projSel.value = curProj;
+    }
+
+    function renderTasks() {
+      const tbody = document.getElementById('tasksTableBody');
+      if (!state.overview) return;
+
+      const q = document.getElementById('globalSearch').value.trim().toLowerCase();
+      const nodeVal = document.getElementById('nodeFilter').value;
+      const provVal = document.getElementById('providerFilter').value;
+      const projVal = document.getElementById('projectFilter').value;
+
+      const filtered = (state.overview.tasks || []).filter(t => {
+        if (state.selectedWorker && t.worker_instance !== state.selectedWorker) return false;
+        if (state.statusFilter === 'running' && !RUNNING_SET.has(t.status) && !TODO_SET.has(t.status)) return false;
+        if (state.statusFilter === 'done' && t.status !== 'done') return false;
+        if (state.statusFilter === 'error' && !ERROR_SET.has(t.status)) return false;
+        if (state.statusFilter === 'cancelled' && !CANCEL_SET.has(t.status)) return false;
+        if (nodeVal && t.node !== nodeVal) return false;
+        if (provVal && t.provider !== provVal) return false;
+        if (projVal && t.project_id !== projVal) return false;
+        if (q) {
+          const hay = `${t.id} ${t.title} ${t.assignee} ${t.node} ${t.worker_instance} ${t.provider} ${t.modelo_usado} ${t.project_id} ${t.progress} ${t.result_preview}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Nenhuma task corresponde aos filtros atuais.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => {
+        const progOrPreview = t.progress || t.result_preview || '';
+        const modelLabel = t.modelo_usado || t.backend || t.provider;
+        return `
+          <tr class="task-row" data-task-id="${esc(t.id)}">
+            <td><span class="status-pill ${statusClass(t.status)}">${esc(t.status)}</span></td>
+            <td class="mono" style="color: var(--cyan); font-size:12px;">${esc(t.id)}</td>
+            <td>
+              <div class="task-title">${esc(t.title)}</div>
+              <div class="task-sub">${t.project_id ? `<span class="mono">[${esc(t.project_id)}]</span> ` : ''}${esc(progOrPreview)}</div>
+            </td>
+            <td class="mono" style="font-size:12px;">${esc(t.assignee)}</td>
+            <td class="mono" style="font-size:12px;">
+              <div>${esc(t.node)}</div>
+              <div style="color:var(--text-muted); font-size:11px;">${esc(t.worker_instance || '-')}</div>
+            </td>
+            <td class="mono" style="font-size:12px;">${esc(modelLabel)}</td>
+            <td class="mono" style="font-size:11px; color:var(--text-secondary); white-space:nowrap;">${esc(fmtRelTime(t.updated_at || t.created_at))}</td>
+            <td><button data-inspect="${esc(t.id)}" style="padding:4px 9px; font-size:12px;">Inspecionar</button></td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('tr.task-row').forEach(tr => {
+        tr.addEventListener('click', () => openDrawer(tr.getAttribute('data-task-id')));
+      });
+    }
+
+    async function loadGlobalLogs() {
+      const box = document.getElementById('globalLogsConsole');
+      try {
+        const res = await apiJson('/api/stream/recent?limit=150&window=24h');
+        state.recentLogs = res.events || [];
+        renderGlobalLogs();
+      } catch (err) {
+        box.innerHTML = `<div class="empty-state">Erro ao carregar logs globais: ${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderGlobalLogs() {
+      const box = document.getElementById('globalLogsConsole');
+      const q = document.getElementById('globalSearch').value.trim().toLowerCase();
+
+      const items = (state.recentLogs || []).filter(ev => {
+        if (state.selectedWorker && ev.instancia !== state.selectedWorker) return false;
+        const txt = `${ev.type || ''} ${ev.name || ''} ${ev.summary || ''} ${ev.text || ''}`.toLowerCase();
+        if (state.logFilter === 'errors') {
+          const isErr = txt.includes('error') || txt.includes('erro') || txt.includes('fail') || txt.includes('falh') || ev.type === 'error';
+          if (!isErr) return false;
+        }
+        if (q) {
+          const hay = `${ev.task_id || ''} ${ev.agente || ''} ${ev.no || ''} ${ev.instancia || ''} ${ev.modelo || ''} ${txt}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!items.length) {
+        box.innerHTML = '<div class="empty-state">Nenhum evento de log encontrado no periodo/filtro atual.</div>';
+        return;
+      }
+
+      box.innerHTML = items.map(ev => {
+        const bodyTxt = ev.summary || ev.text || '';
+        const isErr = (ev.type || '').toLowerCase() === 'error' || /erro|fail|fatal/i.test(bodyTxt);
+        return `
+          <div class="log-line">
+            <span style="color:var(--text-muted);">${esc(fmtClock(ev.ts))}</span>
+            <span style="color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis;">${esc(ev.no || '-')}/${esc((ev.instancia || '-').slice(0, 10))}</span>
+            <span style="color:var(--emerald);">${esc(ev.agente || '-')}</span>
+            <span style="color:var(--text-muted); overflow:hidden; text-overflow:ellipsis;">${esc(ev.modelo || ev.type || '-')}</span>
+            <span class="log-task-link" data-open-task="${esc(ev.task_id)}">${esc(ev.task_id || '-')}</span>
+            <span class="${isErr ? 'log-err-text' : ''}">${ev.name ? `<strong>[${esc(ev.name)}]</strong> ` : ''}${esc(bodyTxt)}</span>
+          </div>`;
+      }).join('');
+
+      box.querySelectorAll('[data-open-task]').forEach(el => {
+        el.addEventListener('click', () => openDrawer(el.getAttribute('data-open-task')));
+      });
+    }
+
+    async function openDrawer(taskId, silentRefresh = false) {
+      if (!taskId) return;
+      state.drawerTaskId = taskId;
+      const backdrop = document.getElementById('taskDrawerBackdrop');
+      backdrop.classList.add('open');
+
+      if (!silentRefresh) {
+        document.getElementById('drawerTitle').textContent = 'Carregando detalhes...';
+        document.getElementById('drawerTaskId').textContent = taskId;
+        document.getElementById('drawerLogsConsole').innerHTML = '<div class="empty-state">Buscando stream da task...</div>';
+      }
+
+      try {
+        const [detail, streamRes] = await Promise.all([
+          apiJson(`/api/tasks/${encodeURIComponent(taskId)}`),
+          apiJson(`/api/tasks/${encodeURIComponent(taskId)}/stream?limit=300`),
+        ]);
+        state.drawerEvents = streamRes.events || [];
+        renderDrawer(detail);
+      } catch (err) {
+        document.getElementById('drawerLogsConsole').innerHTML =
+          `<div class="empty-state">Erro ao carregar detalhes: ${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderDrawer(d) {
+      const st = (d.status || 'unknown').toLowerCase();
+      const pill = document.getElementById('drawerStatusPill');
+      pill.className = `status-pill ${statusClass(st)}`;
+      pill.textContent = st;
+      document.getElementById('drawerTaskId').textContent = d.id || state.drawerTaskId;
+      document.getElementById('drawerTitle').textContent = d.title || '(sem titulo)';
+
+      const isActive = RUNNING_SET.has(st) || TODO_SET.has(st);
+      document.getElementById('drawerPauseBtn').classList.toggle('hidden', !isActive);
+      document.getElementById('drawerCancelBtn').classList.toggle('hidden', !isActive);
+      document.getElementById('drawerResumeBtn').classList.toggle('hidden', !(st === 'paused' || st === 'blocked'));
+
+      const meta = [
+        ['Especialista', d.assignee || '-'],
+        ['Nó', d.owner_node || d.node || '-'],
+        ['Worker', d.worker_instance || '-'],
+        ['Modelo / Backend', d.modelo_usado || d.backend || '-'],
+        ['Projeto', d.project_id || '-'],
+        ['Custo USD', `$${Number(d.cost_usd || 0).toFixed(4)}`],
+      ];
+      document.getElementById('drawerMetaGrid').innerHTML = meta.map(([k, v]) => `
+        <div class="meta-box"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>
+      `).join('');
+
+      document.getElementById('drawerResultPre').textContent = d.result || '(sem resultado)';
+      document.getElementById('drawerExplicacaoPre').textContent = d.explicacao || '(sem explicação registrada)';
+      document.getElementById('drawerVerifyPre').textContent = d.verify || '(sem verify)';
+      document.getElementById('drawerBodyPre').textContent = d.body || '(sem body)';
+
+      renderDrawerLogs();
+    }
+
+    function renderDrawerLogs() {
+      const box = document.getElementById('drawerLogsConsole');
+      const q = document.getElementById('drawerLogSearch').value.trim().toLowerCase();
+      const events = (state.drawerEvents || []).filter(ev => {
+        if (!q) return true;
+        const txt = `${ev.type || ''} ${ev.name || ''} ${ev.summary || ''} ${ev.text || ''} ${ev.etapa || ''}`.toLowerCase();
+        return txt.includes(q);
+      });
+
+      if (!events.length) {
+        box.innerHTML = '<div class="empty-state">Nenhum evento de log registrado para esta task.</div>';
+        return;
+      }
+
+      box.innerHTML = events.map(ev => {
+        const msg = ev.text || ev.summary || '';
+        const isErr = (ev.type || '').toLowerCase() === 'error' || /erro|fail|fatal/i.test(msg);
+        return `
+          <div style="padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <div style="display:flex; justify-content:space-between; color:var(--text-muted); font-size:11px; margin-bottom:3px;">
+              <span>${esc(fmtClock(ev.ts))} · <strong style="color:var(--cyan);">${esc(ev.type || '-')}</strong>${ev.name ? ` · ${esc(ev.name)}` : ''}${ev.etapa ? ` · etapa:${esc(ev.etapa)}` : ''}</span>
+              <span>${esc(ev.modelo || '')}</span>
+            </div>
+            <div class="${isErr ? 'log-err-text' : ''}" style="white-space:pre-wrap; word-break:break-word;">${esc(msg)}</div>
+          </div>`;
+      }).join('');
+    }
+
+    async function controlCurrentTask(action) {
+      if (!state.drawerTaskId) return;
+      try {
+        await apiJson(`/api/tasks/${encodeURIComponent(state.drawerTaskId)}/${action}`, { method: 'POST' });
+        await refreshAll();
+      } catch (err) {
+        alert(`Erro ao executar ${action}: ${err.message}`);
+      }
+    }
+
+    function setupEvents() {
+      document.getElementById('refreshBtn').addEventListener('click', refreshAll);
+      document.getElementById('reloadLogsBtn').addEventListener('click', loadGlobalLogs);
+
+      document.getElementById('refreshIntervalSelect').addEventListener('change', (e) => {
+        if (state.refreshTimer) clearInterval(state.refreshTimer);
+        const ms = Number(e.target.value);
+        if (ms > 0) state.refreshTimer = setInterval(refreshAll, ms);
+      });
+
+      document.getElementById('globalSearch').addEventListener('input', () => {
+        renderTasks();
+        if (state.activeTab === 'logs') renderGlobalLogs();
+      });
+
+      ['nodeFilter', 'providerFilter', 'projectFilter'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderTasks);
+      });
+
+      document.getElementById('clearWorkerFilterBtn').addEventListener('click', () => {
+        state.selectedWorker = '';
+        renderWorkers(state.overview);
+        renderTasks();
+        if (state.activeTab === 'logs') renderGlobalLogs();
+      });
+
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          state.activeTab = btn.getAttribute('data-tab');
+          document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
+          document.getElementById('tabTasks').classList.toggle('hidden', state.activeTab !== 'tasks');
+          document.getElementById('tabLogs').classList.toggle('hidden', state.activeTab !== 'logs');
+          document.getElementById('taskFiltersRow').classList.toggle('hidden', state.activeTab !== 'tasks');
+          document.getElementById('logFiltersRow').classList.toggle('hidden', state.activeTab !== 'logs');
+          if (state.activeTab === 'logs') await loadGlobalLogs();
+        });
+      });
+
+      document.querySelectorAll('[data-status-filter]').forEach(pill => {
+        pill.addEventListener('click', () => {
+          state.statusFilter = pill.getAttribute('data-status-filter');
+          document.querySelectorAll('[data-status-filter]').forEach(p => p.classList.toggle('active', p === pill));
+          renderTasks();
+        });
+      });
+
+      document.querySelectorAll('[data-quick-filter]').forEach(card => {
+        card.addEventListener('click', () => {
+          const f = card.getAttribute('data-quick-filter');
+          state.statusFilter = f;
+          document.querySelectorAll('[data-status-filter]').forEach(p => p.classList.toggle('active', p.getAttribute('data-status-filter') === f));
+          document.querySelector('[data-tab="tasks"]').click();
+          renderTasks();
+        });
+      });
+
+      document.querySelectorAll('[data-log-filter]').forEach(pill => {
+        pill.addEventListener('click', () => {
+          state.logFilter = pill.getAttribute('data-log-filter');
+          document.querySelectorAll('[data-log-filter]').forEach(p => p.classList.toggle('active', p === pill));
+          renderGlobalLogs();
+        });
+      });
+
+      document.getElementById('drawerCloseBtn').addEventListener('click', () => {
+        state.drawerTaskId = '';
+        document.getElementById('taskDrawerBackdrop').classList.remove('open');
+      });
+      document.getElementById('taskDrawerBackdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'taskDrawerBackdrop') {
+          state.drawerTaskId = '';
+          e.target.classList.remove('open');
+        }
+      });
+
+      document.querySelectorAll('[data-drawer-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.drawerTab = btn.getAttribute('data-drawer-tab');
+          document.querySelectorAll('[data-drawer-tab]').forEach(b => b.classList.toggle('active', b === btn));
+          document.getElementById('drawerTabLogs').classList.toggle('hidden', state.drawerTab !== 'logs');
+          document.getElementById('drawerTabResult').classList.toggle('hidden', state.drawerTab !== 'result');
+          document.getElementById('drawerTabContract').classList.toggle('hidden', state.drawerTab !== 'contract');
+        });
+      });
+
+      document.getElementById('drawerLogSearch').addEventListener('input', renderDrawerLogs);
+      document.getElementById('drawerCopyLogsBtn').addEventListener('click', async () => {
+        const txt = (state.drawerEvents || [])
+          .map(ev => `[${ev.ts || ''}] (${ev.type || ''}/${ev.name || ''}) ${ev.text || ev.summary || ''}`)
+          .join('\n');
+        await navigator.clipboard.writeText(txt);
+      });
+
+      document.getElementById('drawerPauseBtn').addEventListener('click', () => controlCurrentTask('pause'));
+      document.getElementById('drawerResumeBtn').addEventListener('click', () => controlCurrentTask('resume'));
+      document.getElementById('drawerCancelBtn').addEventListener('click', () => controlCurrentTask('cancel'));
+    }
+
+    setupEvents();
+    refreshAll();
+    state.refreshTimer = setInterval(refreshAll, 15000);
+  </script>
+</body>
+</html>

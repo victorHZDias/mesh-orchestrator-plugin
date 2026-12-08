@@ -833,6 +833,40 @@ def format_status_table(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _build_watch_summary(
+    task_ids: list[str],
+    snapshots: dict[str, dict[str, Any]],
+    timed_out: bool,
+) -> dict[str, Any]:
+    """Agrega contagem de status, provedores usados e IDs que nao terminaram em done."""
+    status_counts: Counter[str] = Counter()
+    providers_counts: Counter[str] = Counter()
+    failed_ids: list[str] = []
+
+    for tid in task_ids:
+        detail = snapshots.get(tid, {})
+        status = str(detail.get("status") or "unknown").lower()
+        status_counts[status] += 1
+        if status != "done":
+            failed_ids.append(tid)
+
+        assignee = str(detail.get("assignee") or "").strip().lower()
+        provider = (
+            str(detail.get("modelo_usado") or "").strip()
+            or str(detail.get("backend") or "").strip()
+            or ("shell" if assignee == "shell" else "unknown")
+        )
+        providers_counts[provider] += 1
+
+    return {
+        "total": len(task_ids),
+        "by_status": dict(status_counts),
+        "providers_used": dict(providers_counts),
+        "failed_ids": failed_ids,
+        "all_done_ok": (not timed_out) and (len(failed_ids) == 0),
+    }
+
+
 def watch_tasks(
     client: MeshClient,
     task_ids: list[str],
@@ -863,6 +897,7 @@ def watch_tasks(
         if all_done:
             return {
                 "timed_out": False,
+                "summary": _build_watch_summary(task_ids, snapshots, timed_out=False),
                 "tasks": [
                     {
                         "id": tid,
@@ -883,6 +918,7 @@ def watch_tasks(
         if time.monotonic() >= deadline:
             return {
                 "timed_out": True,
+                "summary": _build_watch_summary(task_ids, snapshots, timed_out=True),
                 "tasks": [
                     {
                         "id": tid,

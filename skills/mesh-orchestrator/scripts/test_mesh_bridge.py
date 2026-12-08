@@ -228,6 +228,53 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         self.assertIn("--backend", captured["cmd"])
         self.assertIn("zcode", captured["cmd"])
 
+    def test_watch_summarizes_statuses_providers_and_failures(self) -> None:
+        details = {
+            "t1": {
+                "id": "t1",
+                "status": "done",
+                "title": "API",
+                "assignee": "ivaldi",
+                "owner_node": "vps",
+                "backend": "opencode",
+                "modelo_usado": "opencode-go/qwen3.8-flash",
+                "result": "ok",
+            },
+            "t2": {
+                "id": "t2",
+                "status": "failed",
+                "title": "UI",
+                "assignee": "bifrost",
+                "owner_node": "local",
+                "backend": "zcode",
+                "modelo_usado": "",
+                "result": "erro lint",
+            },
+            "t3": {
+                "id": "t3",
+                "status": "done",
+                "title": "Tests",
+                "assignee": "shell",
+                "owner_node": "vps",
+                "backend": "",
+                "modelo_usado": "",
+                "result": "passed",
+            },
+        }
+        client = FakeMeshClient()
+        client.get_task = lambda tid: details[tid]  # type: ignore[attr-defined]
+        res = mesh_bridge.watch_tasks(client, ["t1", "t2", "t3"], interval=1, timeout=10)
+        self.assertFalse(res["timed_out"])
+        summary = res["summary"]
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["by_status"], {"done": 2, "failed": 1})
+        self.assertEqual(
+            summary["providers_used"],
+            {"opencode-go/qwen3.8-flash": 1, "zcode": 1, "shell": 1},
+        )
+        self.assertEqual(summary["failed_ids"], ["t2"])
+        self.assertFalse(summary["all_done_ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
