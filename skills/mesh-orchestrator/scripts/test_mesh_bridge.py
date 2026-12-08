@@ -129,7 +129,9 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
                 {"step_id": "5", "assignee": "urd", "tier": "deep", "title": "t5"},
                 {"step_id": "6", "assignee": "ivaldi", "tier": "cheap", "title": "t6"},
                 {"step_id": "7", "assignee": "ivaldi", "tier": "cheap", "title": "t7"},
-                {"step_id": "8", "assignee": "shell", "tier": "zero", "title": "t8", "depends_on": ["$1", "$4"]},
+                {"step_id": "8", "assignee": "ivaldi", "tier": "cheap", "title": "t8"},
+                {"step_id": "9", "assignee": "ivaldi", "tier": "cheap", "title": "t9"},
+                {"step_id": "10", "assignee": "shell", "tier": "zero", "title": "t10", "depends_on": ["$1", "$4"]},
             ]
         )
         client = FakeMeshClient()
@@ -147,10 +149,10 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         # Deep picks least used in deep pool -> agyclaude
         self.assertEqual(by_step["5"]["backend"], "agyclaude")
         # Shell forces zero-token auto/no-backend
-        self.assertEqual(by_step["8"]["assignee"], "shell")
-        self.assertEqual(by_step["8"]["backend"], "auto")
+        self.assertEqual(by_step["10"]["assignee"], "shell")
+        self.assertEqual(by_step["10"]["backend"], "auto")
 
-        # 3rd root wave on opencode triggers automatic stagger >= 60s
+        # 3rd root wave on opencode (step 9) triggers automatic stagger >= 60s
         opencode_staggered = [
             t["after"] for t in res["planned"] if t["backend"] == "opencode" and t["after"]
         ]
