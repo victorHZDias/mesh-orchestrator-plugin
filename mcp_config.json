@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "observatory": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/mcp-app/server.mjs"]
+    }
+  }
+}

@@ -465,6 +465,20 @@ class UpstreamMeshAdapter:
         return self._http.control_tasks(action, [task_id])
 
 
+def classify_origin(chat_id: str | None) -> str:
+    """Classifica origem da tarefa (antigravity, kimura, telegram, sistema)."""
+    low = str(chat_id or "").strip().lower()
+    if not low:
+        return "sistema"
+    if "antigravity" in low:
+        return "antigravity"
+    if low.startswith("painel:"):
+        return "kimura"
+    if low.startswith("-") or re.fullmatch(r"-?\d+(?::\d+)?", low):
+        return "telegram"
+    return "sistema"
+
+
 def build_overview(
     adapter: UpstreamMeshAdapter, task_limit: int = 150
 ) -> dict[str, Any]:
@@ -508,6 +522,7 @@ def build_overview(
         total_cost_usd += cost
 
         raw_result = str(t.get("result") or "")
+        chat_id = str(t.get("chat_id") or "")
         normalized_tasks.append(
             {
                 "id": t.get("id"),
@@ -520,6 +535,8 @@ def build_overview(
                 "provider": prov,
                 "modelo_usado": t.get("modelo_usado") or "",
                 "project_id": pid,
+                "chat_id": chat_id,
+                "origem": classify_origin(chat_id),
                 "progress": t.get("progress") or "",
                 "result_preview": raw_result[:240],
                 "cost_usd": round(cost, 6),
@@ -724,6 +741,52 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
 
+def run_stdio_rpc(adapter: UpstreamMeshAdapter) -> int:
+    """Loop JSON-RPC por linhas em stdin/stdout para o MCP App manter o tunel vivo."""
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        req_id: Any = None
+        try:
+            req = json.loads(line)
+            req_id = req.get("id")
+            action = str(req.get("action") or "")
+            params = req.get("params") or {}
+            if action == "health":
+                result: Any = adapter.health()
+            elif action == "overview":
+                limit = int(params.get("limit") or 120)
+                result = build_overview(adapter, task_limit=limit)
+            elif action == "task_detail":
+                tid = str(params.get("task_id") or "")
+                if not SAFE_TASK_ID_RE.fullmatch(tid):
+                    raise mesh_bridge.BridgeError("task_id invalido", status_code=400)
+                stream_limit = int(params.get("limit") or 200)
+                detail = adapter.get_task(tid)
+                events = adapter.get_task_stream(tid, limit=stream_limit)
+                result = {"detail": detail, "events": events}
+            elif action == "recent_logs":
+                limit = int(params.get("limit") or 120)
+                window = str(params.get("window") or "1440")
+                result = {"events": adapter.get_recent_stream(limit=limit, window=window)}
+            elif action == "control":
+                tid = str(params.get("task_id") or "")
+                act = str(params.get("control_action") or "")
+                if not SAFE_TASK_ID_RE.fullmatch(tid):
+                    raise mesh_bridge.BridgeError("task_id invalido", status_code=400)
+                result = {"ok": True, "id": tid, "action": act, "result": adapter.control_task(tid, act)}
+            else:
+                raise mesh_bridge.BridgeError(f"acao desconhecida: {action}", status_code=400)
+
+            sys.stdout.write(json.dumps({"id": req_id, "ok": True, "data": result}, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+        except Exception as exc:
+            sys.stdout.write(json.dumps({"id": req_id, "ok": False, "error": str(exc)}, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Painel web local/nuvem para acompanhar workers, tasks e logs da malha Mesh."
@@ -736,10 +799,21 @@ def main(argv: list[str] | None = None) -> int:
         default="auto",
         help="Transporte ate a Task API (padrao: auto)",
     )
+    parser.add_argument(
+        "--stdio-rpc",
+        action="store_true",
+        help="Modo worker JSON por linhas em stdin/stdout para o MCP App",
+    )
     args = parser.parse_args(argv)
 
     adapter = UpstreamMeshAdapter.from_env(prefer=args.transport)
     atexit.register(adapter.close)
+
+    if args.stdio_rpc:
+        try:
+            return run_stdio_rpc(adapter)
+        finally:
+            adapter.close()
 
     server = DashboardHTTPServer((args.host, args.port), adapter=adapter)
 
