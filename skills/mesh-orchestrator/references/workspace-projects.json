@@ -2,189 +2,244 @@
   "projects": [
     {
       "name": "[IG] IG Core",
-      "paths": ["~/Projetos/ig-core"],
+      "paths": [
+        "~/Projetos/ig-core"
+      ],
       "defaultBranch": "development",
       "group": "IG",
       "repo": "IGEDUCACAO/video_platform_iged"
     },
     {
       "name": "[IG] IG One (CRM)",
-      "paths": ["~/Projetos/ig-one"],
+      "paths": [
+        "~/Projetos/ig-one"
+      ],
       "defaultBranch": "development",
       "group": "IG",
       "repo": "IGEDUCACAO/crm-salao"
     },
     {
       "name": "[IG] IG Visage",
-      "paths": ["~/Projetos/ig-visage"],
+      "paths": [
+        "~/Projetos/ig-visage"
+      ],
       "defaultBranch": "development",
       "group": "IG",
       "repo": "IGEDUCACAO/ig-visage"
     },
     {
       "name": "[IG] IG Visage Protótipo",
-      "paths": ["~/Projetos/ig-visage-prototipo"],
+      "paths": [
+        "~/Projetos/ig-visage-prototipo"
+      ],
       "defaultBranch": "main",
       "group": "IG",
       "repo": "IGEDUCACAO/ig-visage-prototipo"
     },
     {
       "name": "[Malha] Mesh Core Go",
-      "paths": ["~/Projetos/mesh-core-go"],
+      "paths": [
+        "~/Projetos/mesh-core-go"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/mesh-core-go"
     },
     {
       "name": "[Malha] Observatório",
-      "paths": ["~/Projetos/mesh-observatorio"],
+      "paths": [
+        "~/Projetos/mesh-observatorio"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/mesh-observatorio"
     },
     {
       "name": "[Malha] mesh-vps-mcp",
-      "paths": ["~/Projetos/mesh-vps-mcp"],
+      "paths": [
+        "~/Projetos/mesh-vps-mcp"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/mesh-vps-mcp"
     },
     {
       "name": "[Malha] Orchestrator Plugin",
-      "paths": ["~/Projetos/mesh-orchestrator-plugin"],
+      "paths": [
+        "~/Projetos/mesh-orchestrator-plugin"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/mesh-orchestrator-plugin"
     },
     {
       "name": "[Malha] malha-skills",
-      "paths": ["~/Projetos/malha-skills"],
+      "paths": [
+        "~/Projetos/malha-skills"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/malha-skills"
     },
     {
       "name": "[Malha] Mesh Brain",
-      "paths": ["~/Projetos/mesh-brain"],
+      "paths": [
+        "~/Projetos/mesh-brain"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/mesh-brain"
     },
     {
       "name": "[Malha] heind",
-      "paths": ["~/Projetos/heind"],
+      "paths": [
+        "~/Projetos/heind"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
       "repo": "victorHZDias/heind"
     },
     {
       "name": "[Malha] heimdall",
-      "paths": ["~/Projetos/heimdall"],
+      "paths": [
+        "~/Projetos/heimdall"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
-      "repo": null
+      "repo": "victorHZDias/heimdall"
     },
     {
       "name": "[Malha] hermes-overlay-qoder",
-      "paths": ["~/Projetos/hermes-overlay-qoder"],
+      "paths": [
+        "~/Projetos/hermes-overlay-qoder"
+      ],
       "defaultBranch": "fix/acp-eventos-ao-vivo",
       "group": "Malha",
-      "repo": null
+      "repo": "victorHZDias/hermes-overlay-qoder"
     },
     {
       "name": "[Malha] kimura-voz",
-      "paths": ["~/Projetos/kimura-voz"],
+      "paths": [
+        "~/Projetos/kimura-voz"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
-      "repo": null
+      "repo": "victorHZDias/kimura-voz"
     },
     {
       "name": "[Malha] Laboratório",
-      "paths": ["~/Projetos/laboratorio-malha"],
+      "paths": [
+        "~/Projetos/laboratorio-malha"
+      ],
       "defaultBranch": "main",
       "group": "Malha",
-      "repo": null
+      "repo": "victorHZDias/laboratorio-malha"
     },
     {
       "name": "[Pessoal] Atraia",
-      "paths": ["~/Projetos/atraia"],
+      "paths": [
+        "~/Projetos/atraia"
+      ],
       "defaultBranch": "main",
       "group": "Pessoal",
       "repo": "victorHZDias/atraia"
     },
     {
       "name": "[Pessoal] Atrai Mais",
-      "paths": ["~/Projetos/atraimais"],
+      "paths": [
+        "~/Projetos/atraimais"
+      ],
       "defaultBranch": "development",
       "group": "Pessoal",
       "repo": "victorHZDias/atraimais"
     },
     {
       "name": "[Pessoal] Faro",
-      "paths": ["~/Projetos/faro"],
+      "paths": [
+        "~/Projetos/faro"
+      ],
       "defaultBranch": "main",
       "group": "Pessoal",
       "repo": "victorHZDias/faro"
     },
     {
       "name": "[Pessoal] Parque Havan",
-      "paths": ["~/Projetos/parqueHavan"],
+      "paths": [
+        "~/Projetos/parqueHavan"
+      ],
       "defaultBranch": "development",
       "group": "Pessoal",
       "repo": "victorHZDias/parqueHavan"
     },
     {
       "name": "[Pessoal] Arena Fit",
-      "paths": ["~/Projetos/tatame-e-ferro"],
+      "paths": [
+        "~/Projetos/tatame-e-ferro"
+      ],
       "defaultBranch": "development",
       "group": "Pessoal",
       "repo": "victorHZDias/tatame-e-ferro"
     },
     {
       "name": "[Pessoal] YouTube Shorts IA",
-      "paths": ["~/youtube-shorts-ia"],
+      "paths": [
+        "~/youtube-shorts-ia"
+      ],
       "defaultBranch": "main",
       "group": "Pessoal",
       "repo": "victorHZDias/youtube-shorts-ia"
     },
     {
       "name": "[Pessoal] LP Platform",
-      "paths": ["~/Projetos/lp-mkt-platform-seed"],
+      "paths": [
+        "~/Projetos/lp-mkt-platform-seed"
+      ],
       "defaultBranch": "development",
       "group": "Pessoal",
       "repo": "victorHZDias/lp-mkt-platform"
     },
     {
       "name": "[Pessoal] vzdapplication",
-      "paths": ["~/Projetos/vzdapplication"],
+      "paths": [
+        "~/Projetos/vzdapplication"
+      ],
       "defaultBranch": null,
       "group": "Pessoal",
-      "repo": null
+      "repo": "victorHZDias/vzdapplication"
     },
     {
       "name": "[Pessoal] OdontoPro",
-      "paths": ["~/SAAS/odontopro"],
+      "paths": [
+        "~/SAAS/odontopro"
+      ],
       "defaultBranch": "main",
       "group": "Pessoal",
-      "repo": null
+      "repo": "victorHZDias/odontopro"
     },
     {
       "name": "[Pessoal] PainelObservabilidade",
-      "paths": ["~/PainelObservabilidade"],
+      "paths": [
+        "~/PainelObservabilidade"
+      ],
       "defaultBranch": "main",
       "group": "Pessoal",
-      "repo": null
+      "repo": "victorHZDias/painel-observabilidade"
     },
     {
       "name": "[Fork] Open Design",
-      "paths": ["~/open-design", "~/Projetos/_open-design"],
+      "paths": [
+        "~/open-design",
+        "~/Projetos/_open-design"
+      ],
       "defaultBranch": "main",
       "group": "Fork",
       "repo": "nexu-io/open-design"
     },
     {
       "name": "[Fork] Lightdash",
-      "paths": ["~/meu_projeto_podium"],
+      "paths": [
+        "~/meu_projeto_podium"
+      ],
       "defaultBranch": "main",
       "group": "Fork",
       "repo": "victorHZDias/lightdash"
