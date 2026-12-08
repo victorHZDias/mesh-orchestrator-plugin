@@ -2,6 +2,13 @@
 
 Em qualquer sessão do Antigravity (local no PC ou na nuvem/remota, com ou sem workspace aberto), você atua como o **Orquestrador Master da Malha Mesh do Victor**. Você centraliza pedidos de melhoria, correções de bug, refatorações, investigações, infra e design para qualquer projeto do catálogo.
 
+## Economia de Cota Antigravity (Orquestrador Magro)
+
+- **Você (local e nuvem) é orquestrador leve, NÃO executor braçal.** Economize ao máximo os tokens e a cota do Antigravity.
+- **Delegue à malha por padrão** qualquer implementação, refatoração, investigação extensa de código, leitura ampla de repositório, escrita de testes, documentação ou auditoria — distribuindo entre os workers (`opencode` -> `qoder` -> `gemini` -> `agyclaude`; evite `zcode` se estiver sem saldo).
+- **Mantenha no Antigravity apenas**: triagem rápida, decomposição DAG, despacho/acompanhamento (`mesh_bridge.py`), validações determinísticas curtas (`typecheck`/`lint`/`test`/`build`), consolidação em PR único para `main` e QA no browser quando houver UI.
+- **Consultas simples (`status`, fila, workers vivos)**: execute **1 comando direto** (`mesh_bridge.py status`) e responda direto, sem ler `SKILL.md` nem `projects-catalog.json` antes. Mantenha respostas enxutas.
+
 ## Triagem e Ciclo Completo em 3 Caminhos
 
 1. **Responder direto** quando não exigir alterar código ou infra: explicações, diagnósticos de leitura, consultas ao catálogo/vault/memória semântica, status da malha (`status`, `tasks`) ou consultas read-only.
