@@ -425,7 +425,7 @@
 
     th {
       text-align: left;
-      padding: 10px 12px;
+      padding: 9px 10px;
       background: var(--bg-card);
       color: var(--text-muted);
       font-size: 11px;
@@ -436,7 +436,7 @@
     }
 
     td {
-      padding: 10px 12px;
+      padding: 9px 10px;
       border-bottom: 1px solid var(--border-hair);
       vertical-align: top;
     }
@@ -448,12 +448,13 @@
       font-weight: 600;
       color: var(--text-primary);
       margin-bottom: 3px;
+      max-width: 420px;
     }
 
     .task-sub {
       font-size: 12px;
       color: var(--text-muted);
-      max-width: 540px;
+      max-width: 420px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1068,10 +1069,19 @@
       });
     }
 
+    function fmtEtapa(etapa) {
+      if (!etapa) return '';
+      if (typeof etapa === 'string') return etapa;
+      if (typeof etapa === 'object') {
+        return etapa.rotulo || etapa.nome || etapa.camada || etapa.id || '';
+      }
+      return String(etapa);
+    }
+
     async function loadGlobalLogs() {
       const box = document.getElementById('globalLogsConsole');
       try {
-        const res = await apiJson('/api/stream/recent?limit=150&window=24h');
+        const res = await apiJson('/api/stream/recent?limit=150&window=1440');
         state.recentLogs = res.events || [];
         renderGlobalLogs();
       } catch (err) {
@@ -1195,11 +1205,12 @@
 
       box.innerHTML = events.map(ev => {
         const msg = ev.text || ev.summary || '';
+        const etapaLabel = fmtEtapa(ev.etapa);
         const isErr = (ev.type || '').toLowerCase() === 'error' || /erro|fail|fatal/i.test(msg);
         return `
           <div style="padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.05);">
             <div style="display:flex; justify-content:space-between; color:var(--text-muted); font-size:11px; margin-bottom:3px;">
-              <span>${esc(fmtClock(ev.ts))} · <strong style="color:var(--cyan);">${esc(ev.type || '-')}</strong>${ev.name ? ` · ${esc(ev.name)}` : ''}${ev.etapa ? ` · etapa:${esc(ev.etapa)}` : ''}</span>
+              <span>${esc(fmtClock(ev.ts))} · <strong style="color:var(--cyan);">${esc(ev.type || '-')}</strong>${ev.name ? ` · ${esc(ev.name)}` : ''}${etapaLabel ? ` · ${esc(etapaLabel)}` : ''}</span>
               <span>${esc(ev.modelo || '')}</span>
             </div>
             <div class="${isErr ? 'log-err-text' : ''}" style="white-space:pre-wrap; word-break:break-word;">${esc(msg)}</div>

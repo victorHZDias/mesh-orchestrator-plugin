@@ -408,17 +408,51 @@ class UpstreamMeshAdapter:
         return []
 
     def get_recent_stream(
-        self, limit: int = 150, window: str = "24h"
+        self, limit: int = 150, window: str = "1440"
     ) -> list[dict[str, Any]]:
         safe_limit = max(1, min(int(limit), 500))
-        qs = urllib.parse.urlencode({"limit": str(safe_limit), "window": window})
+        # taskapi espera window em minutos inteiros (max 1440 = 24h)
+        win_raw = str(window).strip().lower()
+        if win_raw.endswith("h") and win_raw[:-1].isdigit():
+            win_minutes = str(min(int(win_raw[:-1]) * 60, 1440))
+        elif win_raw.isdigit():
+            win_minutes = str(min(max(int(win_raw), 1), 1440))
+        else:
+            win_minutes = "1440"
+
+        qs = urllib.parse.urlencode({"limit": str(safe_limit), "window": win_minutes})
+        events: list[dict[str, Any]] = []
         if self._tunnel is not None:
             res = self._tunnel.request_json("GET", f"/stream/recent?{qs}")
-            return res if isinstance(res, list) else []
-        if self._http is not None and self._http.mode == "https":
+            events = res if isinstance(res, list) else []
+        elif self._http is not None and self._http.mode == "https":
             res = self._http._http_json("GET", f"/stream/recent?{qs}")
-            return res if isinstance(res, list) else []
-        return []
+            events = res if isinstance(res, list) else []
+
+        if events:
+            return events
+
+        # Fallback: se nao houve eventos nas ultimas 24h, agrega streams das 5 tasks mais recentes
+        try:
+            recent_tasks = self.list_tasks(limit=5)
+            per_task_limit = max(20, safe_limit // max(1, len(recent_tasks)))
+            merged: list[dict[str, Any]] = []
+            for t in recent_tasks:
+                tid = str(t.get("id") or "").strip()
+                if not tid:
+                    continue
+                for ev in self.get_task_stream(tid, limit=per_task_limit):
+                    if isinstance(ev, dict):
+                        ev.setdefault("task_id", tid)
+                        ev.setdefault("agente", t.get("assignee"))
+                        ev.setdefault("no", t.get("owner_node") or t.get("node"))
+                        ev.setdefault("instancia", t.get("worker_instance"))
+                        ev.setdefault("modelo", t.get("modelo_usado") or t.get("backend"))
+                        merged.append(ev)
+            merged.sort(key=lambda e: str(e.get("ts") or ""), reverse=True)
+            return merged[:safe_limit]
+        except Exception:
+            return []
 
     def control_task(self, task_id: str, action: str) -> Any:
         if action not in {"pause", "resume", "cancel"}:
@@ -632,7 +666,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
             if path == "/api/stream/recent":
                 limit = int((qs.get("limit") or ["150"])[0])
-                window = (qs.get("window") or ["24h"])[0]
+                window = (qs.get("window") or ["1440"])[0]
                 events = self.server.adapter.get_recent_stream(
                     limit=limit, window=window
                 )
