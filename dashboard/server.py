@@ -33,6 +33,7 @@ from typing import Any
 DASHBOARD_DIR = Path(__file__).resolve().parent
 PLUGIN_ROOT = DASHBOARD_DIR.parent
 BRIDGE_SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "mesh-orchestrator" / "scripts"
+PROJECTS_CATALOG_PATH = PLUGIN_ROOT / "skills" / "mesh-orchestrator" / "references" / "projects-catalog.json"
 if str(BRIDGE_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(BRIDGE_SCRIPTS_DIR))
 
@@ -464,6 +465,115 @@ class UpstreamMeshAdapter:
         assert self._http is not None
         return self._http.control_tasks(action, [task_id])
 
+    def list_projects(self) -> list[dict[str, Any]]:
+        try:
+            if self._tunnel is not None:
+                res = self._tunnel.request_json("GET", "/projects")
+                return res if isinstance(res, list) else []
+            if self._http is not None:
+                return self._http.list_projects()
+        except Exception:
+            return []
+        return []
+
+
+def _infer_project_group(raw: dict[str, Any]) -> str:
+    grupo = str(raw.get("grupo") or "").strip()
+    if grupo:
+        return grupo
+    cliente = str(raw.get("cliente") or "").strip().lower()
+    if "ig" in cliente:
+        return "IG Educação"
+    if "podium" in cliente:
+        return "Podium Educação"
+    return "Pessoal"
+
+
+def _normalize_repo_url(repo: str, explicit_url: str) -> str:
+    if explicit_url:
+        return explicit_url
+    if repo.startswith("http://") or repo.startswith("https://"):
+        return repo
+    if "/" in repo and "vzdapplication" not in repo:
+        return f"https://github.com/{repo}"
+    return ""
+
+
+def load_projects_catalog(adapter: UpstreamMeshAdapter | None = None) -> dict[str, Any]:
+    """Combina o catalogo portavel Zero-Secret com os projetos vivos da Task API."""
+    groups_order = ["Pessoal", "IG Educação", "Podium Educação"]
+    by_id: dict[str, dict[str, Any]] = {}
+
+    if PROJECTS_CATALOG_PATH.is_file():
+        try:
+            raw_cat = json.loads(PROJECTS_CATALOG_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw_cat.get("groups"), list):
+                groups_order = [str(g) for g in raw_cat["groups"] if g]
+            for item in raw_cat.get("projects", []):
+                pid = str(item.get("id") or "").strip()
+                if not pid:
+                    continue
+                by_id[pid] = {
+                    "id": pid,
+                    "nome": str(item.get("nome") or pid),
+                    "grupo": _infer_project_group(item),
+                    "cliente": str(item.get("cliente") or ""),
+                    "repo": str(item.get("repo") or ""),
+                    "repo_url": _normalize_repo_url(str(item.get("repo") or ""), str(item.get("repo_url") or "")),
+                    "caminho_local": str(item.get("caminho_local") or ""),
+                    "tronco": str(item.get("tronco") or ""),
+                    "stack": str(item.get("stack") or ""),
+                    "producao": str(item.get("producao") or ""),
+                    "source": "catalog",
+                }
+        except Exception:
+            pass
+
+    if adapter is not None:
+        for live in adapter.list_projects():
+            if not isinstance(live, dict):
+                continue
+            pid = str(live.get("id") or "").strip()
+            if not pid:
+                continue
+            if pid in by_id:
+                existing = by_id[pid]
+                if not existing.get("producao") and live.get("producao"):
+                    existing["producao"] = str(live["producao"])
+                if not existing.get("tronco") and live.get("tronco"):
+                    existing["tronco"] = str(live["tronco"])
+                existing["in_taskapi"] = True
+                continue
+            repo_raw = str(live.get("repo") or "").strip()
+            repo_short = repo_raw.replace("https://github.com/", "").rstrip("/") if repo_raw.startswith("https://github.com/") else repo_raw
+            by_id[pid] = {
+                "id": pid,
+                "nome": str(live.get("nome") or pid),
+                "grupo": _infer_project_group(live),
+                "cliente": str(live.get("cliente") or ""),
+                "repo": repo_short,
+                "repo_url": _normalize_repo_url(repo_raw, ""),
+                "caminho_local": str(live.get("caminho") or ""),
+                "tronco": str(live.get("tronco") or ""),
+                "stack": "",
+                "producao": str(live.get("producao") or ""),
+                "source": "taskapi",
+                "in_taskapi": True,
+            }
+
+    projects_list = sorted(
+        by_id.values(),
+        key=lambda p: (
+            groups_order.index(p["grupo"]) if p["grupo"] in groups_order else 99,
+            p["nome"].lower(),
+        ),
+    )
+    seen_groups = list(groups_order)
+    for proj in projects_list:
+        if proj["grupo"] not in seen_groups:
+            seen_groups.append(proj["grupo"])
+    return {"groups": seen_groups, "projects": projects_list}
+
 
 def classify_origin(chat_id: str | None) -> str:
     """Classifica origem da tarefa (antigravity, kimura, telegram, sistema)."""
@@ -681,6 +791,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, data)
                 return
 
+            if path == "/api/projects":
+                self._send_json(HTTPStatus.OK, load_projects_catalog(self.server.adapter))
+                return
+
             if path == "/api/stream/recent":
                 limit = int((qs.get("limit") or ["150"])[0])
                 window = (qs.get("window") or ["1440"])[0]
@@ -758,6 +872,8 @@ def run_stdio_rpc(adapter: UpstreamMeshAdapter) -> int:
             elif action == "overview":
                 limit = int(params.get("limit") or 120)
                 result = build_overview(adapter, task_limit=limit)
+            elif action == "projects":
+                result = load_projects_catalog(adapter)
             elif action == "task_detail":
                 tid = str(params.get("task_id") or "")
                 if not SAFE_TASK_ID_RE.fullmatch(tid):

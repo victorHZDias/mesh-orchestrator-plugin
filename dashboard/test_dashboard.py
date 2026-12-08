@@ -153,6 +153,25 @@ class FakeUpstreamAdapter:
         self.control_calls.append((task_id, action))
         return {"status": action}
 
+    def list_projects(self) -> list[dict]:
+        return [
+            {
+                "id": "crm-salao",
+                "nome": "IG One (CRM de salão)",
+                "cliente": "IG Educacional",
+                "repo": "https://github.com/IGEDUCACAO/crm-salao",
+                "tronco": "development",
+                "producao": "https://ig-one.igeducacao.com.br",
+            },
+            {
+                "id": "projeto-extra-api",
+                "nome": "Projeto Extra API",
+                "cliente": "Podium Educacao",
+                "repo": "Podium-Educacao/projeto-extra",
+                "tronco": "main",
+            },
+        ]
+
 
 class OverviewTests(unittest.TestCase):
     def test_build_overview_computes_kpis_and_providers(self) -> None:
@@ -170,6 +189,17 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(ov["provider_distribution"], {"opencode": 1, "qoder": 1, "shell": 1})
         self.assertEqual(ov["projects"], ["crm-salao", "podium-os"])
         self.assertEqual(ov["tasks"][0]["id"], "t-run-3")
+
+    def test_load_projects_catalog_groups_all_clients(self) -> None:
+        adapter = FakeUpstreamAdapter()
+        cat = dash_server.load_projects_catalog(adapter)  # type: ignore[arg-type]
+        self.assertEqual(cat["groups"], ["Pessoal", "IG Educação", "Podium Educação"])
+        by_id = {p["id"]: p for p in cat["projects"]}
+        self.assertIn("atraimais", by_id)
+        self.assertIn("crm-salao", by_id)
+        self.assertIn("podium-os", by_id)
+        self.assertIn("projeto-extra-api", by_id)
+        self.assertEqual(by_id["projeto-extra-api"]["grupo"], "Podium Educação")
 
 
 class DashboardServerHTTPTests(unittest.TestCase):
@@ -214,6 +244,10 @@ class DashboardServerHTTPTests(unittest.TestCase):
 
         _, raw_recent = self._get("/api/stream/recent")
         self.assertEqual(len(json.loads(raw_recent)["events"]), 1)
+
+        _, raw_projects = self._get("/api/projects")
+        projects_payload = json.loads(raw_projects)
+        self.assertGreater(len(projects_payload["projects"]), 25)
 
     def test_post_control_task(self) -> None:
         req = urllib.request.Request(

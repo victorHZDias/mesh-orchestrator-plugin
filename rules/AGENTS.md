@@ -17,7 +17,7 @@ Em qualquer sessão do Antigravity (local no PC ou na nuvem/remota, com ou sem w
 
 - Antes de tocar qualquer projeto, identifique a pasta canônica, o repositório e a branch base:
   - No PC: consulte `$HOME/Documentos/SecondBrain/Projetos/_mapa/mapa-projetos.md` (e `servidores-e-deploy.md` para deploy/infra).
-  - No PC ou na nuvem: consulte `mesh_bridge.py projects --search <projeto>` e a memória semântica (`memory_search` ou `mesh_bridge.py memory-search`).
+  - No PC ou na nuvem: consulte `skills/mesh-orchestrator/references/projects-catalog.json`, `mesh_bridge.py projects --search <projeto>` e a memória semântica (`memory_search` ou `mesh_bridge.py memory-search`).
   - Nunca trabalhe em clones extras ou worktrees antigas sem pedido explícito.
 - Leia `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` ou `DESIGN-GUIDELINES.md` do projeto alvo quando existirem.
 - **Branch base**: o catálogo define a branch de trabalho de cada repo (`development` ou `main`), mas o PR final consolidado de entrega deve mirar **`main`** (sempre verificando `HEAD..origin/main == 0` para não regredir produção).
@@ -39,7 +39,8 @@ Ao receber trabalho de engenharia, quebre no máximo de frentes ortogonais (arqu
 - **Plano A — Sessão Antigravity atual**: triagem, planejamento, decomposição DAG, coordenação, consolidação final em PR único, testes no browser + prints e, quando útil, 1 frente rápida/local sem colidir com os workers.
 - **Plano B — Nó `local` (PC)**: frentes que exigem recursos/credenciais locais (`~/.aws`, Terraform, chaves SSH locais, Docker local) ou capacidade extra em paralelo.
 - **Plano C — Nó `vps` (nuvem 24/7)**: fan-out paralelo para implementação de backend/frontend, testes, refatoração, documentação e auditoria.
-- **Plano D — `--assignee shell` (0 tokens)**: passos determinísticos/mecânicos (rodar `typecheck`, `lint`, `test`, `build`, checagens HTTP).
+- **Plano D — Checagens determinísticas locais (0 tokens)**: rode `typecheck`, `lint`, `test`, `build` e checagens HTTP diretamente na sessão local do Antigravity (nota: `assignee: "shell"` não existe na tabela `agents` da Task API, não envie `POST /tasks` com `assignee: "shell"`).
+- **Regra do `verify` na Task API**: o `verify` nunca pode ser só `grep`/`rg` ou `true`/`echo`; use um comando que compile/teste (`tsc`, `vitest`, `go test`) ou um verificador real em `python3 -c` / `node -e` / `bash -n`.
 
 ## Política de Rodízio de Provedores (Economia de Cota)
 

@@ -100,7 +100,20 @@ const html = `<!DOCTYPE html>
     }
     .kpi-l { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-sec); }
     .kpi-v { font-size: 20px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
-    .kpi-s { font-size: 11px; color: var(--fg-sec); font-family: var(--mono); }
+    .kpi-s { font-size: 11px; color: var(--fg-sec); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      margin-right: 6px;
+      animation: live-pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes live-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
     .card {
       background: var(--bg-sec);
       border: 1px solid var(--border);
@@ -141,6 +154,14 @@ const html = `<!DOCTYPE html>
       cursor: pointer;
     }
     .task-item:hover { border-color: var(--accent); }
+    .proj-card {
+      border: 1px solid var(--border);
+      background: var(--bg-sec);
+      border-radius: 8px;
+      padding: 10px 11px;
+      margin-bottom: 8px;
+    }
+    .proj-card:hover { border-color: var(--accent); }
     .st {
       font-size: 10px;
       font-weight: 700;

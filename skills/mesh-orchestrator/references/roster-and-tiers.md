@@ -26,7 +26,7 @@ Escolha **sempre** pelo domínio do **resultado** entregue (nunca invente IDs fo
 | `mimir` | Arquitetura, ADRs estratégicos, arbitragem de stack | `deep` |
 | `shell` | Passo determinístico bash (`bash -lc`) — **0 tokens**, sem modelo | `zero` |
 
-> **Observação sobre `shell`**: quando `--assignee shell`, o `body` vira diretamente o comando bash e `verify` não deve ser preenchido (o próprio exit code define `done`/`failed`).
+> **Observação sobre passos determinísticos 0-token & `verify`**: `assignee: "shell"` não está cadastrado na tabela `agents` da Task API (`POST /tasks` retorna HTTP 400). Passos puramente determinísticos 0-token (`typecheck`, `lint`, `test`, `build`, checagens HTTP) devem ser executados diretamente na sessão do Antigravity. Além disso, comandos `verify` em tarefas delegadas não podem depender apenas de `grep`/`rg` (a Task API recusa `verify` só de texto) — use comandos funcionais (`tsc`, `vitest`, `go test`, `bash -n`, `python3 -c`, etc.).
 
 ---
 

@@ -113,7 +113,7 @@ server.registerTool(
     title: 'Observatório da Malha',
     description: 'Abre o Observatório da Malha Mesh com workers vivos, tarefas, provedores e logs em tempo real.',
     inputSchema: {
-      filter: z.enum(['all', 'antigravity', 'running', 'error', 'done']).optional(),
+      filter: z.enum(['all', 'antigravity', 'running', 'error', 'done', 'projects']).optional(),
     },
     _meta: {
       ui: { resourceUri: APP_URI },
@@ -153,6 +153,25 @@ server.registerTool(
     return {
       content: [{ type: 'text', text: JSON.stringify(overview) }],
       structuredContent: overview,
+    };
+  },
+);
+
+server.registerTool(
+  'mesh_projects',
+  {
+    title: 'Catálogo de Projetos da Malha',
+    description: 'Lista projetos pessoais e de clientes (Pessoal, IG Educação, Podium Educação) para acesso rápido no Observatório.',
+    inputSchema: {},
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async () => {
+    const catalog = await worker.call('projects', {});
+    return {
+      content: [{ type: 'text', text: JSON.stringify(catalog) }],
+      structuredContent: catalog,
     };
   },
 );
