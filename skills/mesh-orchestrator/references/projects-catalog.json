@@ -1,6 +1,10 @@
 {
   "version": "2026-12-08",
-  "groups": ["Pessoal", "IG Educação", "Podium Educação"],
+  "groups": [
+    "Pessoal",
+    "IG Educação",
+    "Podium Educação"
+  ],
   "projects": [
     {
       "id": "atraimais",
@@ -67,8 +71,8 @@
       "nome": "WhatsApp Coex (VZD Application)",
       "grupo": "Pessoal",
       "cliente": "Pessoal (VZD)",
-      "repo": "vzdapplication/whatsapp-coex",
-      "repo_url": "",
+      "repo": "victorHZDias/vzdapplication",
+      "repo_url": "https://github.com/victorHZDias/vzdapplication",
       "caminho_local": "~/Projetos/vzdapplication/whatsapp-coex",
       "tronco": "development",
       "stack": "TypeScript + Docker Compose",
@@ -187,8 +191,8 @@
       "nome": "Laboratório da Malha (Sandbox)",
       "grupo": "Pessoal",
       "cliente": "Malha Mesh",
-      "repo": "",
-      "repo_url": "",
+      "repo": "victorHZDias/laboratorio-malha",
+      "repo_url": "https://github.com/victorHZDias/laboratorio-malha",
       "caminho_local": "~/Projetos/laboratorio-malha",
       "tronco": "main",
       "stack": "Sandbox de testes E2E",
