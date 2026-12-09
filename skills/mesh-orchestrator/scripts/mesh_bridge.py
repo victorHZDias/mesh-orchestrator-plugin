@@ -38,6 +38,7 @@ from typing import Any, Callable
 DEFAULT_TASKAPI_URL = "https://taskapi.vzdapplication.com"
 DEFAULT_ORIGIN_CHAT_LOCAL = "painel:antigravity"
 DEFAULT_ORIGIN_CHAT_CLOUD = "painel:antigravity-cloud"
+FALLBACK_ASSIGNEE_LOCAL = "local"
 
 KNOWN_PROVIDERS = ["opencode", "zcode", "qoder", "gemini", "agyclaude", "claude", "codex"]
 
@@ -393,6 +394,7 @@ class MeshClient:
         verify = str(spec.get("verify") or "").strip()
         node = str(spec.get("node") or "").strip()
         backend = str(spec.get("backend") or "").strip()
+        zero_tier = str(spec.get("tier") or "").strip().lower() == "zero"
         project = str(spec.get("project_id") or spec.get("project") or "").strip()
         pedido = str(spec.get("pedido_id") or spec.get("pedido") or "").strip()
         parent = str(spec.get("parent") or "").strip()
@@ -415,11 +417,11 @@ class MeshClient:
                 "body": body,
                 "chat_id": self.origin_chat,
             }
-            if verify and assignee != "shell":
+            if verify and not zero_tier:
                 payload["verify"] = verify
             if node:
                 payload["node"] = node
-            if backend and assignee != "shell":
+            if backend and not zero_tier:
                 payload["backend"] = backend
                 payload["backend_sugerido"] = backend
             if project:
@@ -452,11 +454,11 @@ class MeshClient:
         args = ["delegate", "--assignee", assignee, "--title", title]
         if body:
             args.extend(["--body", body])
-        if verify and assignee != "shell":
+        if verify and not zero_tier:
             args.extend(["--verify", verify])
         if node:
             args.extend(["--node", node])
-        if backend and assignee != "shell":
+        if backend and not zero_tier:
             args.extend(["--backend", backend])
         if project:
             args.extend(["--project", project])
@@ -478,7 +480,7 @@ class MeshClient:
             args.extend(["--criterios", ";".join(criterios)])
 
         extra_env: dict[str, str] = {"MESH_ORIGIN_CHAT": self.origin_chat}
-        if backend and assignee != "shell":
+        if backend and not zero_tier:
             # No meshctl, MESH_MOTOR_PEDIDO e o campo que fixa o backend no taskapi.
             extra_env["MESH_MOTOR_PEDIDO"] = backend
 
@@ -489,7 +491,7 @@ class MeshClient:
         return {
             "id": match.group(1),
             "backend": backend or "auto",
-            "backend_fixo": bool(backend and assignee != "shell"),
+            "backend_fixo": bool(backend and not zero_tier),
             "raw": out,
         }
 
@@ -606,7 +608,9 @@ def assign_providers_and_stagger(
         explicit_backend = str(spec.get("backend") or "").strip().lower()
 
         if assignee == "shell" or tier == "zero":
-            spec["assignee"] = "shell"
+            spec["assignee"] = (
+                assignee if assignee and assignee != "shell" else FALLBACK_ASSIGNEE_LOCAL
+            )
             spec["tier"] = "zero"
             spec["backend"] = ""
             spec["candidate_backends"] = []
@@ -876,7 +880,11 @@ def _build_watch_summary(
         provider = (
             str(detail.get("modelo_usado") or "").strip()
             or str(detail.get("backend") or "").strip()
-            or ("shell" if assignee == "shell" else "unknown")
+            or (
+                FALLBACK_ASSIGNEE_LOCAL
+                if assignee == FALLBACK_ASSIGNEE_LOCAL
+                else "unknown"
+            )
         )
         providers_counts[provider] += 1
 

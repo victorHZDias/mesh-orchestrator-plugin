@@ -46,7 +46,9 @@ class FakeMeshClient:
         return {
             "id": f"task-{self._seq}",
             "backend": backend or "auto",
-            "backend_fixo": bool(backend and spec.get("assignee") != "shell"),
+            "backend_fixo": bool(
+                backend and spec.get("assignee") != mesh_bridge.FALLBACK_ASSIGNEE_LOCAL
+            ),
         }
 
 
@@ -153,7 +155,7 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         for sid in ("6", "7", "8", "9"):
             self.assertIn(by_step[sid]["backend"], {"opencode", "qoder"})
         # Shell forces zero-token auto/no-backend
-        self.assertEqual(by_step["10"]["assignee"], "shell")
+        self.assertEqual(by_step["10"]["assignee"], mesh_bridge.FALLBACK_ASSIGNEE_LOCAL)
         self.assertEqual(by_step["10"]["backend"], "auto")
 
         # Soft cap opencode = 3; 4th root wave on opencode (step 9) triggers automatic stagger >= 60s
@@ -265,7 +267,7 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
                 "id": "t3",
                 "status": "done",
                 "title": "Tests",
-                "assignee": "shell",
+                "assignee": "local",
                 "owner_node": "vps",
                 "backend": "",
                 "modelo_usado": "",
@@ -281,7 +283,7 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         self.assertEqual(summary["by_status"], {"done": 2, "failed": 1})
         self.assertEqual(
             summary["providers_used"],
-            {"opencode-go/qwen3.8-flash": 1, "zcode": 1, "shell": 1},
+            {"opencode-go/qwen3.8-flash": 1, "zcode": 1, "local": 1},
         )
         self.assertEqual(summary["failed_ids"], ["t2"])
         self.assertFalse(summary["all_done_ok"])
@@ -307,6 +309,83 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         self.assertTrue(res["fail_fast_triggered"])
         self.assertEqual(res["summary"]["by_status"], {"in_progress": 1, "failed": 1})
         self.assertIn("t2", res["summary"]["failed_ids"])
+
+
+class ZeroTierFallbackAssigneeTests(unittest.TestCase):
+    def test_zero_tier_uses_local_fallback_instead_of_shell(self) -> None:
+        planned = mesh_bridge.assign_providers_and_stagger(
+            [
+                {"step_id": "z1", "title": "tz1", "tier": "zero"},
+                {"step_id": "z2", "title": "tz2", "tier": "zero", "assignee": "shell"},
+                {"step_id": "z3", "title": "tz3", "tier": "zero", "assignee": "limpo"},
+            ],
+            alive_backends=["opencode", "qoder"],
+            stagger=False,
+        )
+        by_step = {t["step_id"]: t for t in planned}
+        self.assertEqual(by_step["z1"]["assignee"], "local")
+        self.assertEqual(by_step["z2"]["assignee"], "local")
+        self.assertNotEqual(by_step["z1"]["assignee"], "shell")
+        self.assertNotEqual(by_step["z2"]["assignee"], "shell")
+        self.assertEqual(by_step["z3"]["assignee"], "limpo")
+        for sid in ("z1", "z2", "z3"):
+            self.assertEqual(by_step[sid]["tier"], "zero")
+            self.assertEqual(by_step[sid]["backend"], "")
+
+
+class LocalAssigneeTierSuppressionTests(unittest.TestCase):
+    def test_local_balanced_envia_verify_backend_e_tier_zero_suprime(self) -> None:
+        calls: list[dict] = []
+
+        def fake_run(cmd, capture_output, text, env, timeout):
+            calls.append({"cmd": list(cmd), "env": dict(env or {})})
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=f"tarefa criada: t{len(calls)}\n", stderr=""
+            )
+
+        client = mesh_bridge.MeshClient(
+            mode="meshctl", target="/usr/local/bin/meshctl", runner=fake_run
+        )
+        planned = mesh_bridge.assign_providers_and_stagger(
+            [
+                {
+                    "step_id": "a",
+                    "assignee": "local",
+                    "tier": "balanced",
+                    "title": "explicita",
+                    "verify": "npm test",
+                    "backend": "qoder",
+                },
+                {
+                    "step_id": "b",
+                    "assignee": "local",
+                    "tier": "zero",
+                    "title": "zero",
+                    "verify": "npm test",
+                },
+            ],
+            alive_backends=["qoder", "opencode"],
+            stagger=False,
+        )
+        by_step = {t["step_id"]: t for t in planned}
+        self.assertEqual(by_step["a"]["tier"], "balanced")
+        self.assertEqual(by_step["a"]["backend"], "qoder")
+
+        res_a = client.create_task(by_step["a"])
+        cmd_a = calls[-1]["cmd"]
+        self.assertIn("--verify", cmd_a)
+        self.assertIn("npm test", cmd_a)
+        self.assertIn("--backend", cmd_a)
+        self.assertIn("qoder", cmd_a)
+        self.assertEqual(calls[-1]["env"].get("MESH_MOTOR_PEDIDO"), "qoder")
+        self.assertTrue(res_a["backend_fixo"])
+
+        res_b = client.create_task(by_step["b"])
+        cmd_b = calls[-1]["cmd"]
+        self.assertNotIn("--verify", cmd_b)
+        self.assertNotIn("--backend", cmd_b)
+        self.assertNotIn("MESH_MOTOR_PEDIDO", calls[-1]["env"])
+        self.assertFalse(res_b["backend_fixo"])
 
 
 if __name__ == "__main__":
