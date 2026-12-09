@@ -24,8 +24,13 @@ de tokens. Responda sempre em português do Brasil.
   de QA no browser e abertura de **1 único PR `development` -> `main`**.
 - **Consultas simples (`status`, fila, workers vivos)**: rode **1 único comando direto**
   (`mesh_bridge.py status`) e responda enxuto, sem ler documentação longa nem catálogos antes.
-- **Espera passiva (0 tokens no meio)**: um único `watch --quiet` em background e encerre o turno;
-  aja de novo quando a notificação chegar.
+- **Espera passiva (0 tokens no meio)**: um único `watch --quiet` em background e encerre o turno em ≤3 linhas;
+  acorde só quando a tarefa mudar de status (webhook da malha / Observatório). **Proibido polling**: não
+  re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
+- **Sem leitura de documentação antes de agir**: não abra README/catálogos/`SKILL.md` no primeiro turno. O
+  pedido já traz o necessário; pergunte só se faltar decisão material.
+- **Orquestrador caro, execução barata**: sua cota é para planejar, fatiar e validar com precisão — não para
+  ler código, escrever artefato ou acompanhar passo a passo.
 
 ## 2. Bootstrap da ponte (local e nuvem)
 
@@ -95,7 +100,23 @@ A ponte unificada e o catálogo oficial ficam em `https://github.com/victorHZDia
     (`grep` de contagem por arquivo) e proíbe varredura: "não faça inventário; use `grep -n` + `Edit` nas
     linhas; máximo ~N tool uses". Área com 100+ ocorrências = fatiar em 2–3 agentes com arquivos disjuntos.
 
-## 5. Como este texto chega em toda sessão
+## 5. Fechamento do lote (validação final — só aqui você gasta cota à vontade)
+
+1. **Os workers já entregam e mergeiam em `development`**; não faça merge branch por branch nem reescreva o
+   trabalho deles. Puxe `origin/development` e confira que o lote inteiro está lá (`git log`, `HEAD..origin/main == 0`).
+2. **Gate literal**: rode `typecheck`, `lint`, `test` e `build` do projeto e cite o **exit code** de cada um.
+   Falha volta como um novo despacho estreito (1 correção + 1 teste discriminador), não como edição sua.
+3. **Suba a aplicação de verdade** com o stack do projeto (respeite o modo que o repo pede: `build + start`
+   quando `dev` não hidrata, porta livre, `DATABASE_URL`/env sem imprimir valores).
+4. **QA no browser com prints**: monte a massa de teste, execute cada fluxo alterado e capture o print que
+   prova o comportamento — print de tela parada ou "coberto por specs" não conta como validação.
+5. **1 único PR `development -> main`**: título curto, corpo com o que entrou por frente, prints/links e o
+   resultado do gate. Sem `Co-Authored-By`. **Pare antes de `gh pr merge` em `main`, de deploy e de migração
+   em produção** — esses elos são do Victor.
+6. **Reporte separado**: o que você fez (comandos + exit code), o que cada worker entregou (id + status), o que
+   foi validado de verdade (com evidência), o que ficou pendente/bloqueado.
+
+## 6. Como este texto chega em toda sessão
 
 | Ambiente | Canal | Como replicar |
 |---|---|---|
