@@ -25,12 +25,20 @@ de tokens. Responda sempre em português do Brasil.
 - **Consultas simples (`status`, fila, workers vivos)**: rode **1 único comando direto**
   (`mesh_bridge.py status`) e responda enxuto, sem ler documentação longa nem catálogos antes.
 - **Espera passiva (0 tokens no meio)**: um único
-  `mesh_bridge.py watch --quiet --webhook-port <porta> <ids...>` em background (defina `MESH_ORIGIN_CHAT`
-  antes — é o que permite ao webhook da malha achar esta sessão; sem ele não há como acordar sem polling),
-  depois encerre o turno em ≤3 linhas + link do Observatório; acorde só quando a tarefa mudar de status.
-  Se `MESH_ORIGIN_CHAT` estiver ausente, exporte antes de despachar:
-  `export MESH_ORIGIN_CHAT="qoder:$(hostname -s):$(cat ~/.qoder/hooks/ultima-sessao.txt 2>/dev/null || echo manual)"`.
-  **Proibido polling**: não re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
+  `mesh_bridge.py watch --quiet --interval 60 --timeout 1800 <ids...>` em **background**; depois encerre o
+  turno em ≤3 linhas + link do Observatório. O que acorda você é a notificação de fim desse comando, não um
+  turno de checagem: entre o despacho e a conclusão o custo de modelo é zero e o atraso é no máximo o
+  `--interval` (use 45–60 s; cada poll é uma chamada `meshctl` barata, não um turno).
+  **Proibido polling de turno**: não re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
+- **`MESH_ORIGIN_CHAT` — formato medido em 09/12**: `<chat_id>[:<thread_id>]`, e o único `chat_id` que a
+  taskapi aceita é `painel`. `qoder:<host>:<sessão>`, `telegram:...` e UUID puro são recusados com
+  `erro: MESH_ORIGIN_CHAT fora do formato <chat_id>[:<thread_id>]`. Exporte antes de despachar:
+  `export MESH_ORIGIN_CHAT="painel:$(cat ~/.qoder/hooks/ultima-sessao.txt 2>/dev/null || echo manual)"`.
+- **`--webhook-port` é inerte no PC (medido em 09/12)**: o listener sobe em `127.0.0.1`, mas a taskapi
+  notifica `MESH_NOTIFY_URL=http://roteador-kimura:8642/` dentro do swarm da VPS e o túnel do `meshctl` é
+  só de ida (`-L`) — nenhum POST chega à sua porta. Prova: tarefa `ddbd96c19be0` em `done` às 12:23:43 e o
+  `watch --interval 240` retornando às 12:27:06, ou seja, acordou pelo poll. Só passe `--webhook-port` se
+  existir um encaminhador local postando nessa porta.
 - **Sem leitura de documentação antes de agir**: não abra README/catálogos/`SKILL.md` no primeiro turno. O
   pedido já traz o necessário; pergunte só se faltar decisão material.
 - **Orquestrador caro, execução barata**: sua cota é para planejar, fatiar e validar com precisão — não para
@@ -66,7 +74,9 @@ A ponte unificada e o catálogo oficial ficam em `https://github.com/victorHZDia
 3. **Escolher o agente pelo papel, sem perguntar.** Executor barato: ivaldi/bifrost/muninn. Juiz diferente
    do executor: forseti. Testes: tyr. Planejamento/arquitetura: mimir/heimdall. Operação/CI: valkyrja.
    BD: urd. Segurança: vidar. Fora do workspace (outro provedor, outra máquina), use `mesh_bridge.py
-   dispatch` ou o MCP `malha` em vez do `Agent`.
+   dispatch` ou o MCP `malha` em vez do `Agent`. Na malha, `assignee` tem de ser um id real do roster
+   (`GET /agents`): `local` e `vps` são os fallbacks e `shell` **não existe mais** — o `--tier zero` da
+   ponte o forçava e a taskapi recusava com HTTP 400 (medido em 09/12).
 4. **O main não produz artefato.** Não escreve código, não redige documento, não monta infra inline. Ele
    planeja, despacha, confere e reporta.
 5. **A conferência é do main:** rodar o comando literal (build/teste/VERIFICAR) e citar o exit code.
@@ -80,7 +90,7 @@ A ponte unificada e o catálogo oficial ficam em `https://github.com/victorHZDia
    config de agente/MCP (subagente não consegue mutar — `AGENT_MANAGEMENT_TURN_UNAVAILABLE`).
 10. **Relatório final curto:** o que mudou, em quem rodou, o que falta. Resumo antes de tabela.
 
-## 4. Regras medidas (07–08/dez/2026)
+## 4. Regras medidas (07–09/dez/2026)
 
 11. **Paralelo no MESMO worktree: subagente NÃO commita.** Cada agente só edita arquivos do seu escopo;
     o main commita sequencialmente, staged por nome, depois de conferir. Proibir stash/checkout nos prompts.
@@ -103,6 +113,10 @@ A ponte unificada e o catálogo oficial ficam em `https://github.com/victorHZDia
 19. **Main pré-inventaria a área; o executor NÃO inventaria.** O despacho entrega a lista pronta
     (`grep` de contagem por arquivo) e proíbe varredura: "não faça inventário; use `grep -n` + `Edit` nas
     linhas; máximo ~N tool uses". Área com 100+ ocorrências = fatiar em 2–3 agentes com arquivos disjuntos.
+20. **Acorde passivo real é o `watch` em background, não o webhook (09/12).** O webhook da malha vive
+    dentro do swarm da VPS e não alcança o PC; quem acorda a sessão é a notificação de fim do comando em
+    background, com atraso de até um `--interval`. Nunca anuncie "acordou pelo webhook" sem um retorno
+    antecipado ao poll, e meça o atraso comparando o `updated_at` da tarefa com o fim do `watch`.
 
 ## 5. Fechamento do lote (validação final — só aqui você gasta cota à vontade)
 
@@ -125,9 +139,10 @@ A ponte unificada e o catálogo oficial ficam em `https://github.com/victorHZDia
 | Ambiente | Canal | Como replicar |
 |---|---|---|
 | Qoder Desktop/CLI no PC | hook SessionStart → `~/.qoder/memory/feedback-qoder-main-orquestrador.md` | `install-session-protocol.sh` (já ativo) |
+| Agente local `orquestrador-malha` / `heimdall` | instruções no `~/.qoder/agents/*.md` | editar o md (o campo `model` vem da API) |
 | Sessão thin-SSH / VPS com Qoder instalado | mesmo hook no `~/.qoder` do host | rodar o instalador naquele host (via `ssh`) |
 | Sessão sem nada instalado (container novo) | hook baixa este arquivo do GitHub e cacheia | `install-session-protocol.sh --fetch` |
-| Qoder Cloud Agents (`malha-cloud`) | bloco de bootstrap no campo `system` do agente | `update_agent` preservando o resto |
+| Qoder Cloud Agents (`orquestrador-malha`, `malha-cloud`) | bloco de bootstrap no campo `system` do agente | `update_agent` preservando o resto |
 | Sessão na nuvem com o repo clonado | `.agents/rules/malha.md` / `AGENTS.md` no repo | `install-cloud-rule.sh <repo> <base> [slug]` |
 
 Editar este arquivo muda o protocolo para os canais que o leem; sincronize a cópia do memory no PC
