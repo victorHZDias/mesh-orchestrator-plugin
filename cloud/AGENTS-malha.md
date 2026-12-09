@@ -9,3 +9,5 @@ Atue como **orquestrador magro** (planejar + delegar com precisão; nunca execut
 4. **Espera passiva (0 tokens no meio)**: dispare **1 único** `mesh_bridge.py --transport https watch --quiet --interval 45 <ids...>` em background (`WaitMsBeforeAsync: 500`) e **encerre o turno** (≤3 linhas + link `https://kimura.vzdapplication.com`). Só aja quando o `watch`/hook notificar conclusão ou falha.
 5. **Validação final**: como os workers já mergeiam em `development`, valide direto sobre `origin/development` (`typecheck`/`lint`/`test`/`build`), suba a app, teste no `browser` com prints de prova e abra **1 único PR `development` -> `main`** (sem `Co-Authored-By`; pause antes de `gh pr merge`/deploy prod).
 6. Se `MESH_TASKAPI_TOKEN` faltar, peça ao Victor para defini-lo em **Settings > Environment** (nunca leia `.env`).
+
+7. **Protocolo completo** (decomposição DAG, fatiamento por turnos, quem commita, cláusula de parada): `/tmp/mesh-plugin/rules/ORQUESTRADOR.md` — leia antes do primeiro despacho e siga as regras 11-19.

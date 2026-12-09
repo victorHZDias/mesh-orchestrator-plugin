@@ -53,6 +53,33 @@ No PC, os MCPs `mesh` e `mesh-memory` ficam configurados em `~/.gemini/config/mc
    export MESH_ORIGIN_CHAT="painel:antigravity-cloud"
    ```
 
+## Protocolo do orquestrador em QUALQUER sessão
+
+O texto canônico do papel fica em `rules/ORQUESTRADOR.md`. Ele é injetado automaticamente em toda
+sessão Qoder (Desktop, CLI, remote-control) por um hook `SessionStart` no `~/.qoder/settings.json` do usuário.
+
+```bash
+# PC, VPS ou qualquer host com ~/.qoder persistido (idempotente, com backup do settings.json)
+./scripts/install-session-protocol.sh
+
+# mesmo comando num host remoto, via ssh
+./scripts/install-session-protocol.sh --on vps-malha
+
+# host novo sem clone do plugin: o próprio hook busca rules/ORQUESTRADOR.md no GitHub e cacheia
+```
+
+Ordem de resolução da fonte: `MESH_PROTO_FILE` > `~/.qoder/memory/feedback-qoder-main-orquestrador.md` >
+`~/.qoder/hooks/orquestrador-protocolo.md` > fetch do GitHub (`MESH_PROTO_FETCH=0` desliga a rede).
+`--sync-protocol` alinha a cópia local do PC com este repositório; sem ela o arquivo local é preservado.
+
+| Ambiente | Como recebe o protocolo |
+|---|---|
+| Qoder Desktop/CLI no PC | hook SessionStart (este instalador) |
+| Thin-SSH / VPS com Qoder | `install-session-protocol.sh --on <host>` |
+| Sandbox efêmero sem nada instalado | hook + fetch do GitHub no primeiro start |
+| Qoder Cloud Agents (`malha-cloud`) | bloco de bootstrap no campo `system` do agente |
+| Nuvem com o repositório clonado | `.agents/rules/malha.md` via `install-cloud-rule.sh` |
+
 ## Testes
 
 ```bash
