@@ -37,15 +37,15 @@ Quebre o pedido no **máximo de frentes independentes possíveis** (idealmente 2
 
 ### 3. Atribuição de Especialista, Plano e Provedor (Economia de Cota)
 1. **`assignee`**: escolha um ID válido do roster em [roster-and-tiers.md](./references/roster-and-tiers.md).
-2. **`tier`**: `zero` (`shell`, 0 tokens), `cheap` (`opencode` ↔ `zcode` ↔ `qoder`), `balanced` (`opencode` ↔ `zcode` ↔ `qoder` ↔ `gemini`), `deep` (`agyclaude` ↔ `gemini` ↔ `qoder`) ou `auto`. Nunca use `opencode` em produção/deploy/secrets/migrations críticas.
+2. **`tier`**: `zero` (`shell`, 0 tokens), `cheap` (`opencode` <-> `qoder`), `balanced` (`qoder` <-> `opencode`), `deep` (`qoder` <-> `opencode` com fallback para `gemini` <-> `agyclaude`) ou `auto`. Evite `gemini`/`agyclaude` para preservar a cota do Antigravity (só fallback/crítico sem `qoder`); evite `zcode` salvo `MESH_ENABLE_ZCODE=1`. Nunca use `opencode` em produção/deploy/secrets/migrations críticas.
 3. **`node`**: só passe `"node": "local"` quando a tarefa exigir recursos locais do PC (`~/.aws`, Terraform, SSH prod, Docker local); caso contrário omita `node`.
-4. **Plano A (Antigravity local)**: opcionalmente assuma 1 frente rápida/interativa aqui em paralelo (isolada em worktree ou arquivos disjuntos).
+4. **Plano A (Antigravity)**: reserve para triagem, validação integrada em `development`, subida da app, browser QA e PR para `main`.
 
 ### 4. Contrato Estruturado de 4 Campos no `body` e `verify` Obrigatório
 Toda tarefa com entregável DEVE conter `body` estruturado com:
 1. `task_objective`
-2. `execution_spec` (regras obrigatórias: trabalhar em ramo próprio; **não abrir PR individual fragmentado** quando houver consolidação final em PR único pelo orquestrador; Conventional Commits PT-BR; sem `Co-Authored-By`; sem expor `.env`/segredos; anti-loop de 3 tentativas)
-3. `expected_output_contract` (ramo/commits/arquivos entregues)
+2. `execution_spec` (regras obrigatórias: entregar/mergear na branch de trabalho `development` conforme padrão dos workers da malha, ou ramo dedicado se o repo não usar `development`; Conventional Commits PT-BR; sem `Co-Authored-By`; sem expor `.env`/segredos; anti-loop de 3 tentativas)
+3. `expected_output_contract` (commits/arquivos entregues)
 4. `definition_of_done` (tipagem/build/lint, edge cases/RLS/idempotência, zero stubs/placeholders)
 
 E **`verify`** obrigatório: comando shell concreto que retorna exit `0` apenas quando pronto (nunca `echo`, `true` ou `grep` solto).
@@ -53,34 +53,33 @@ E **`verify`** obrigatório: comando shell concreto que retorna exit `0` apenas 
 ### 5. Mostrar Resumo Compacto + Despachar Imediatamente
 Salve o JSON do lote em `<artifactDir>/scratch/lote-<slug>.json` (ou `/tmp/lote-<slug>.json` na nuvem), valide com `--dry-run`, mostre a tabela concisa (Frente | Especialista | Nó | Provedor | Depende de | Espaçamento) e **dispare imediatamente**.
 
-### 6. Acompanhamento Ativo & Recuperação de Falhas (Zero Polling Manual)
+### 6. Espera Passiva por Hook / Watcher (0 Tokens Durante Execução)
 Assim que obtiver os IDs criados:
-1. Dispare o watcher em background via `run_command` (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 300`):
+1. Dispare **1 único** watcher silencioso em background via `run_command` (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 1800`):
    ```bash
-   python3 "${ANTIGRAVITY_PLUGINS_DIR:-$HOME/.gemini/config/plugins}/mesh-orchestrator/skills/mesh-orchestrator/scripts/mesh_bridge.py" watch <id1> <id2> ... --interval 20 --timeout 1800
+   python3 "${ANTIGRAVITY_PLUGINS_DIR:-$HOME/.gemini/config/plugins}/mesh-orchestrator/skills/mesh-orchestrator/scripts/mesh_bridge.py" watch --quiet <id1> <id2> ... --interval 45 --timeout 1800
    ```
-2. Se houver frente no Plano A, execute-a em paralelo agora. Caso contrário, encerre o turno e aguarde a notificação reativa do watcher.
-3. Quando o `watch` retornar, cheque `summary.failed_ids`:
-   - Se houver qualquer falha/bloqueio, inspecione o motivo real (`meshctl task <id>` ou `GET /tasks/{id}`), corrija o contrato se necessário, **escale o tier** (`cheap` -> `balanced` -> `deep`) e re-despache até todas as frentes ficarem `done`.
+   *(Opcional: `--webhook-port <porta>` para acordar instantaneamente no POST do webhook da malha, ou `--fail-fast` para abortar ao detectar erro.)*
+2. **Encerre o turno imediatamente** com no máximo 3 linhas + link `https://kimura.vzdapplication.com`. **Não** faça polling manual nem solte mensagens intermediárias de status.
+3. Só volte a agir quando o watcher/hook retornar: se `summary.failed_ids` não estiver vazio, inspecione o erro real e re-roteie/escale até concluir.
 
-### 7. Validação Integrada e Compilação em PR Único para `main`
-Com todas as frentes concluídas (`summary.all_done_ok == true`):
-1. Crie uma worktree ou ramo limpo consolidado a partir de `origin/main` (ex.: `feat/<slug>` ou `fix/<slug>`).
-2. Integre (via `git cherry-pick` ou `git merge --no-ff`) os commits validados de cada frente (Plano A + `local` + `vps`), resolvendo conflitos preservando todas as intenções.
-3. Execute a **checagem anti-regressão obrigatória**:
+### 7. Validação Direta em `development` e PR Único para `main`
+Com todas as frentes concluídas (`summary.all_done_ok == true`), aproveite o merge já realizado pelos workers em `development`:
+1. Atualize e valide diretamente sobre `origin/development` (ou `origin/main` se o repo não tiver `development`), sem desperdiçar tokens integrando branch por branch quando os workers já mergearam lá:
    ```bash
    git fetch origin
+   git checkout -B development origin/development
    git log --oneline origin/main..HEAD   # o que entra no PR
    git log --oneline HEAD..origin/main   # TEM QUE SER 0 (nao pode regredir main)
-   git diff --stat origin/main..HEAD     # revisar todo o delta
    ```
-4. Rode a bateria integrada completa sobre o código consolidado (`typecheck`, `lint`, `test`, `build` e `db:verify-rls` se existir).
-5. Confira higiene: nenhum `.env`, nenhum segredo, nenhum `node_modules`/artefato indevido e zero `Co-Authored-By` no `git log`.
-6. Empurre **apenas** o ramo consolidado e abra **UM único PR para `main`**:
+2. Só faça cherry-pick/merge manual de algum ramo isolado se alguma tarefa não tiver chegado a `development`.
+3. Rode a bateria integrada sobre `development` (`typecheck`, `lint`, `test`, `build` e `db:verify-rls` se existir).
+4. Confira higiene: nenhum `.env`, nenhum segredo, nenhum `node_modules`/artefato indevido e zero `Co-Authored-By` no `git log`.
+5. Abra **UM único PR `development` -> `main`**:
    ```bash
    meshctl pr abrir --base main --titulo "<titulo conventional>" --corpo "<resumo integrado + testes>"
    ```
-   (ou `git push -u origin <ramo> && gh pr create --base main ...`).
+   (ou `gh pr create --base main --head development ...`).
    - **Proibido** fazer `gh pr merge` ou deploy em produção sem aprovação explícita do Victor.
 
 ### 8. Testes no Browser, Prints e Entrega Final ao Victor

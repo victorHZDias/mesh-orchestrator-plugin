@@ -140,25 +140,29 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         self.assertEqual(len(client.created_calls), 0)
 
         by_step = {t["step_id"]: t for t in res["planned"]}
-        # Cheap rotates opencode -> zcode -> qoder
+        # Cheap e Balanced alternam apenas opencode <-> qoder (preservando gemini/agyclaude do Antigravity)
         self.assertEqual(by_step["1"]["backend"], "opencode")
-        self.assertEqual(by_step["2"]["backend"], "zcode")
-        self.assertEqual(by_step["3"]["backend"], "qoder")
-        # Balanced picks least used in balanced pool -> gemini
-        self.assertEqual(by_step["4"]["backend"], "gemini")
-        # Deep picks least used in deep pool -> agyclaude
-        self.assertEqual(by_step["5"]["backend"], "agyclaude")
+        self.assertEqual(by_step["2"]["backend"], "qoder")
+        self.assertEqual(by_step["3"]["backend"], "opencode")
+        self.assertEqual(by_step["4"]["backend"], "qoder")
+        self.assertNotIn(by_step["1"]["backend"], {"gemini", "agyclaude", "zcode"})
+        self.assertNotIn(by_step["4"]["backend"], {"gemini", "agyclaude", "zcode"})
+        # Deep picks least used in deep pool (gemini after 2 opencode + 2 qoder)
+        self.assertEqual(by_step["5"]["backend"], "gemini")
+        # Cheap e balanced (steps 6-9) nunca usam gemini/agyclaude/zcode
+        for sid in ("6", "7", "8", "9"):
+            self.assertIn(by_step[sid]["backend"], {"opencode", "qoder"})
         # Shell forces zero-token auto/no-backend
         self.assertEqual(by_step["10"]["assignee"], "shell")
         self.assertEqual(by_step["10"]["backend"], "auto")
 
-        # 3rd root wave on opencode (step 9) triggers automatic stagger >= 60s
+        # Soft cap opencode = 3; 4th root wave on opencode (step 9) triggers automatic stagger >= 60s
         opencode_staggered = [
             t["after"] for t in res["planned"] if t["backend"] == "opencode" and t["after"]
         ]
         self.assertTrue(any(a == "60s" for a in opencode_staggered))
 
-    def test_security_sensitive_never_uses_opencode(self) -> None:
+    def test_security_sensitive_never_uses_opencode_and_prefers_qoder(self) -> None:
         _, tasks = mesh_bridge.normalize_batch_tasks(
             [
                 {
@@ -169,11 +173,18 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
                 }
             ]
         )
-        planned = mesh_bridge.assign_providers_and_stagger(
-            tasks, alive_backends=["opencode", "zcode", "agyclaude", "gemini"]
+        # Prefere qoder quando vivo antes de gastar gemini/agyclaude
+        planned_qoder = mesh_bridge.assign_providers_and_stagger(
+            tasks, alive_backends=["opencode", "qoder", "agyclaude", "gemini"]
         )
-        self.assertNotEqual(planned[0]["backend"], "opencode")
-        self.assertEqual(planned[0]["backend"], "agyclaude")
+        self.assertEqual(planned_qoder[0]["backend"], "qoder")
+
+        # Sem qoder vivo, cai para gemini/agyclaude (nunca opencode)
+        planned_fallback = mesh_bridge.assign_providers_and_stagger(
+            tasks, alive_backends=["opencode", "agyclaude", "gemini"]
+        )
+        self.assertNotEqual(planned_fallback[0]["backend"], "opencode")
+        self.assertEqual(planned_fallback[0]["backend"], "gemini")
 
     def test_fallback_on_503_and_resolves_real_ids(self) -> None:
         _, tasks = mesh_bridge.normalize_batch_tasks(
@@ -191,7 +202,7 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         client = FakeMeshClient(fail_503_backends={"opencode"})
         res = mesh_bridge.dispatch_batch(client, tasks, dry_run=False)
         self.assertFalse(res["dry_run"])
-        self.assertEqual(res["created"][0]["backend"], "zcode")
+        self.assertEqual(res["created"][0]["backend"], "qoder")
         self.assertEqual(res["created"][0]["id"], "task-1")
         self.assertEqual(res["created"][1]["depends_on"], ["task-1"])
 
@@ -274,6 +285,28 @@ class ProviderRotationAndDispatchTests(unittest.TestCase):
         )
         self.assertEqual(summary["failed_ids"], ["t2"])
         self.assertFalse(summary["all_done_ok"])
+
+    def test_watch_quiet_suppresses_output_and_fail_fast_stops_early(self) -> None:
+        import contextlib
+        import io
+
+        details = {
+            "t1": {"id": "t1", "status": "in_progress", "title": "API", "assignee": "ivaldi"},
+            "t2": {"id": "t2", "status": "failed", "title": "UI", "assignee": "bifrost", "backend": "qoder"},
+        }
+        client = FakeMeshClient()
+        client.get_task = lambda tid: details[tid]  # type: ignore[attr-defined]
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            res = mesh_bridge.watch_tasks(
+                client, ["t1", "t2"], interval=30, timeout=120, quiet=True, fail_fast=True
+            )
+        self.assertEqual(buf.getvalue(), "")
+        self.assertFalse(res["timed_out"])
+        self.assertTrue(res["fail_fast_triggered"])
+        self.assertEqual(res["summary"]["by_status"], {"in_progress": 1, "failed": 1})
+        self.assertIn("t2", res["summary"]["failed_ids"])
 
 
 if __name__ == "__main__":
