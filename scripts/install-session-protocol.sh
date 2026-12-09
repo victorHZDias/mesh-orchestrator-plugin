@@ -88,7 +88,7 @@ front = (
     "edite o arquivo do repo e rode `install-session-protocol.sh --sync-protocol` (ou `--on <host>`).\n"
 )
 dst.parent.mkdir(parents=True, exist_ok=True)
-dst.write_text(front + body.lstrip("\n"), encoding="utf-8")
+dst.write_text(front + "\n" + body.lstrip("\n"), encoding="utf-8")
 print("protocolo sincronizado (repo -> local): %s" % dst)
 PY
   fi
