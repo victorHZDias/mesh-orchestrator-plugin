@@ -25,11 +25,13 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
@@ -40,16 +42,16 @@ DEFAULT_ORIGIN_CHAT_CLOUD = "painel:antigravity-cloud"
 KNOWN_PROVIDERS = ["opencode", "zcode", "qoder", "gemini", "agyclaude", "claude", "codex"]
 
 TIER_POOLS: dict[str, list[str]] = {
-    "cheap": ["opencode", "zcode", "qoder"],
-    "balanced": ["opencode", "zcode", "qoder", "gemini"],
-    "deep": ["agyclaude", "gemini", "qoder", "claude"],
+    "cheap": ["opencode", "qoder"],
+    "balanced": ["qoder", "opencode"],
+    "deep": ["qoder", "opencode", "gemini", "agyclaude"],
 }
 
 PROVIDER_PARALLEL_SOFT_CAP: dict[str, int] = {
-    "opencode": 2,
+    "opencode": 3,
+    "qoder": 3,
     "zcode": 2,
-    "qoder": 2,
-    "gemini": 2,
+    "gemini": 1,
     "agyclaude": 1,
     "claude": 1,
     "codex": 1,
@@ -293,7 +295,12 @@ class MeshClient:
             for ag in agent_list
         )
         if has_opaque_alive or not inferred:
-            for p in ("opencode", "zcode", "qoder", "gemini", "agyclaude"):
+            fallback_list = (
+                ("opencode", "qoder", "zcode", "gemini", "agyclaude")
+                if os.environ.get("MESH_ENABLE_ZCODE") == "1"
+                else ("opencode", "qoder", "gemini", "agyclaude")
+            )
+            for p in fallback_list:
                 if p not in inferred:
                     inferred.append(p)
         return inferred
@@ -613,10 +620,25 @@ def assign_providers_and_stagger(
             chosen = ""
             pool = []
         else:
-            base_pool = TIER_POOLS.get(tier, TIER_POOLS["balanced"])
-            if is_security_sensitive(spec):
-                base_pool = [p for p in TIER_POOLS["deep"] if p != "opencode"]
+            enable_zcode = os.environ.get("MESH_ENABLE_ZCODE") == "1"
+            security_sensitive = is_security_sensitive(spec)
+            if security_sensitive:
+                base_pool = ["qoder", "gemini", "agyclaude"]
+            else:
+                base_pool = list(TIER_POOLS.get(tier, TIER_POOLS["balanced"]))
+            if enable_zcode and "zcode" not in base_pool:
+                if "qoder" in base_pool:
+                    base_pool.insert(base_pool.index("qoder") + 1, "zcode")
+                else:
+                    base_pool.append("zcode")
             pool = [p for p in base_pool if p in alive_set] if alive_set else list(base_pool)
+            if not pool:
+                fallback_order = ["qoder", "opencode", "gemini", "agyclaude"]
+                pool = [
+                    p
+                    for p in fallback_order
+                    if p in alive_set and not (security_sensitive and p == "opencode")
+                ]
             if not pool:
                 pool = list(base_pool)
             # Seleciona o provedor menos usado no lote, mantendo a prioridade do tier no empate
@@ -867,69 +889,106 @@ def _build_watch_summary(
     }
 
 
+def _start_webhook_listener(port: int, wake_event: threading.Event) -> ThreadingHTTPServer:
+    """Sobe listener HTTP leve local para acordar `watch_tasks` via webhook da malha."""
+
+    class _WakeHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length") or "0")
+            if length > 0:
+                self.rfile.read(min(length, 65536))
+            wake_event.set()
+            body = b'{"ok":true}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), _WakeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def _format_watch_tasks(task_ids: list[str], snapshots: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": tid,
+            "status": snapshots.get(tid, {}).get("status", "unknown"),
+            "title": snapshots.get(tid, {}).get("title"),
+            "assignee": snapshots.get(tid, {}).get("assignee"),
+            "node": snapshots.get(tid, {}).get("owner_node") or snapshots.get(tid, {}).get("node"),
+            "worker_instance": snapshots.get(tid, {}).get("worker_instance"),
+            "backend": snapshots.get(tid, {}).get("backend"),
+            "modelo_usado": snapshots.get(tid, {}).get("modelo_usado"),
+            "cost_usd": snapshots.get(tid, {}).get("cost_usd"),
+            "result_snippet": str(snapshots.get(tid, {}).get("result") or "")[:600],
+        }
+        for tid in task_ids
+    ]
+
+
 def watch_tasks(
     client: MeshClient,
     task_ids: list[str],
-    interval: int = 20,
+    interval: int = 45,
     timeout: int = 1800,
+    quiet: bool = False,
+    webhook_port: int = 0,
+    fail_fast: bool = False,
 ) -> dict[str, Any]:
-    """Acompanha tarefas ate todas atingirem estado terminal ou expirar timeout."""
+    """Acompanha tarefas passivamente ate estado terminal, fail-fast ou timeout."""
     deadline = time.monotonic() + timeout
     last_states: dict[str, str] = {}
     snapshots: dict[str, dict[str, Any]] = {}
+    wake_event = threading.Event()
+    server = _start_webhook_listener(webhook_port, wake_event) if webhook_port > 0 else None
 
-    while True:
-        all_done = True
-        for tid in task_ids:
-            detail = client.get_task(tid)
-            status = str(detail.get("status") or "unknown").lower()
-            snapshots[tid] = detail
-            if last_states.get(tid) != status:
-                last_states[tid] = status
-                print(
-                    f"[watch] {tid} -> {status} (node={detail.get('owner_node') or '-'}, "
-                    f"backend={detail.get('modelo_usado') or detail.get('backend') or '-'})",
-                    flush=True,
-                )
-            if status not in TERMINAL_STATUSES:
-                all_done = False
+    try:
+        while True:
+            all_done = True
+            has_failure = False
+            for tid in task_ids:
+                detail = client.get_task(tid)
+                status = str(detail.get("status") or "unknown").lower()
+                snapshots[tid] = detail
+                if not quiet and last_states.get(tid) != status:
+                    last_states[tid] = status
+                    print(
+                        f"[watch] {tid} -> {status} (node={detail.get('owner_node') or '-'}, "
+                        f"backend={detail.get('modelo_usado') or detail.get('backend') or '-'})",
+                        flush=True,
+                    )
+                if status not in TERMINAL_STATUSES:
+                    all_done = False
+                elif status != "done":
+                    has_failure = True
 
-        if all_done:
-            return {
-                "timed_out": False,
-                "summary": _build_watch_summary(task_ids, snapshots, timed_out=False),
-                "tasks": [
-                    {
-                        "id": tid,
-                        "status": snapshots[tid].get("status"),
-                        "title": snapshots[tid].get("title"),
-                        "assignee": snapshots[tid].get("assignee"),
-                        "node": snapshots[tid].get("owner_node") or snapshots[tid].get("node"),
-                        "worker_instance": snapshots[tid].get("worker_instance"),
-                        "backend": snapshots[tid].get("backend"),
-                        "modelo_usado": snapshots[tid].get("modelo_usado"),
-                        "cost_usd": snapshots[tid].get("cost_usd"),
-                        "result_snippet": str(snapshots[tid].get("result") or "")[:600],
-                    }
-                    for tid in task_ids
-                ],
-            }
+            if all_done or (fail_fast and has_failure):
+                return {
+                    "timed_out": False,
+                    "fail_fast_triggered": bool(fail_fast and has_failure and not all_done),
+                    "summary": _build_watch_summary(task_ids, snapshots, timed_out=False),
+                    "tasks": _format_watch_tasks(task_ids, snapshots),
+                }
 
-        if time.monotonic() >= deadline:
-            return {
-                "timed_out": True,
-                "summary": _build_watch_summary(task_ids, snapshots, timed_out=True),
-                "tasks": [
-                    {
-                        "id": tid,
-                        "status": snapshots.get(tid, {}).get("status", "unknown"),
-                        "title": snapshots.get(tid, {}).get("title"),
-                    }
-                    for tid in task_ids
-                ],
-            }
+            if time.monotonic() >= deadline:
+                return {
+                    "timed_out": True,
+                    "summary": _build_watch_summary(task_ids, snapshots, timed_out=True),
+                    "tasks": _format_watch_tasks(task_ids, snapshots),
+                }
 
-        time.sleep(max(1, interval))
+            wake_event.wait(timeout=max(1, interval))
+            wake_event.clear()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -972,10 +1031,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--criterios", default="", help="Criterios separados por ';'")
     p_disp.add_argument("--design", action="store_true", help="Marca tarefa de design (Open Design)")
 
-    p_watch = sub.add_parser("watch", help="Acompanha tarefas ate conclusao")
+    p_watch = sub.add_parser("watch", help="Acompanha tarefas passivamente ate conclusao")
     p_watch.add_argument("ids", nargs="+", help="IDs das tarefas")
-    p_watch.add_argument("--interval", type=int, default=20)
+    p_watch.add_argument("--interval", type=int, default=45)
     p_watch.add_argument("--timeout", type=int, default=1800)
+    p_watch.add_argument("-q", "--quiet", action="store_true", help="Suprime logs intermediarios [watch]")
+    p_watch.add_argument("--webhook-port", type=int, default=0, help="Porta HTTP local (127.0.0.1) para acordar via POST de webhook")
+    p_watch.add_argument("--fail-fast", action="store_true", help="Encerra imediatamente ao detectar falha/bloqueio")
 
     p_mem = sub.add_parser("memory-search", help="Busca memoria semantica da malha")
     p_mem.add_argument("query", help="Consulta semantica")
@@ -1065,6 +1127,9 @@ def main(argv: list[str] | None = None) -> int:
                 args.ids,
                 interval=args.interval,
                 timeout=args.timeout,
+                quiet=args.quiet,
+                webhook_port=args.webhook_port,
+                fail_fast=args.fail_fast,
             )
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 1 if res.get("timed_out") else 0
