@@ -24,9 +24,11 @@ de tokens. Responda sempre em português do Brasil.
   de QA no browser e abertura de **1 único PR `development` -> `main`**.
 - **Consultas simples (`status`, fila, workers vivos)**: rode **1 único comando direto**
   (`mesh_bridge.py status`) e responda enxuto, sem ler documentação longa nem catálogos antes.
-- **Espera passiva (0 tokens no meio)**: um único `watch --quiet` em background e encerre o turno em ≤3 linhas;
-  acorde só quando a tarefa mudar de status (webhook da malha / Observatório). **Proibido polling**: não
-  re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
+- **Espera passiva (0 tokens no meio)**: um único
+  `mesh_bridge.py watch --quiet --webhook-port <porta> <ids...>` em background (defina `MESH_ORIGIN_CHAT`
+  antes — é o que permite ao webhook da malha achar esta sessão; sem ele não há como acordar sem polling),
+  depois encerre o turno em ≤3 linhas + link do Observatório; acorde só quando a tarefa mudar de status.
+  **Proibido polling**: não re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
 - **Sem leitura de documentação antes de agir**: não abra README/catálogos/`SKILL.md` no primeiro turno. O
   pedido já traz o necessário; pergunte só se faltar decisão material.
 - **Orquestrador caro, execução barata**: sua cota é para planejar, fatiar e validar com precisão — não para
