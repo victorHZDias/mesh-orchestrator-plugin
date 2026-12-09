@@ -28,6 +28,8 @@ de tokens. Responda sempre em português do Brasil.
   `mesh_bridge.py watch --quiet --webhook-port <porta> <ids...>` em background (defina `MESH_ORIGIN_CHAT`
   antes — é o que permite ao webhook da malha achar esta sessão; sem ele não há como acordar sem polling),
   depois encerre o turno em ≤3 linhas + link do Observatório; acorde só quando a tarefa mudar de status.
+  Se `MESH_ORIGIN_CHAT` estiver ausente, exporte antes de despachar:
+  `export MESH_ORIGIN_CHAT="qoder:$(hostname -s):$(cat ~/.qoder/hooks/ultima-sessao.txt 2>/dev/null || echo manual)"`.
   **Proibido polling**: não re-checar, não re-disparar `watch`, não narrar status no chat enquanto espera.
 - **Sem leitura de documentação antes de agir**: não abra README/catálogos/`SKILL.md` no primeiro turno. O
   pedido já traz o necessário; pergunte só se faltar decisão material.

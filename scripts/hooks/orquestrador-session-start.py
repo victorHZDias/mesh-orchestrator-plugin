@@ -67,6 +67,13 @@ def main():
     except Exception:
         event = {}
     text, origin = resolve()
+    sid = str(event.get("session_id") or "")
+    if sid:
+        try:
+            (QODER_DIR / "hooks").mkdir(parents=True, exist_ok=True)
+            (QODER_DIR / "hooks/ultima-sessao.txt").write_text(sid + "\n", encoding="utf-8")
+        except Exception:
+            pass
     LOG.parent.mkdir(parents=True, exist_ok=True)
     try:
         with LOG.open("a", encoding="utf-8") as fh:
